@@ -44,7 +44,34 @@
             </li>
         </ul>
 
-        <!-- Sections Achats, Fabrication, Ventes & stock, Catalogue : ajoutees avec leurs modules -->
+        <th:block sec:authorize="hasAnyRole('ADMIN','ACHETEUR')">
+            <div class="titre-section">Achats</div>
+            <ul class="nav flex-column">
+                <li>
+                    <a class="nav-link" th:href="@{/achats/commandes}"
+                       th:classappend="${#strings.startsWith(urlCourante, '/achats/commandes')} ? 'active'">
+                        <i class="bi bi-cart3"></i> Bons de commande</a>
+                </li>
+                <li>
+                    <a class="nav-link" th:href="@{/achats/fournisseurs}"
+                       th:classappend="${#strings.startsWith(urlCourante, '/achats/fournisseurs')} ? 'active'">
+                        <i class="bi bi-truck"></i> Fournisseurs</a>
+                </li>
+            </ul>
+        </th:block>
+
+        <!-- Sections Fabrication, Ventes & stock : ajoutees avec leurs modules -->
+
+        <th:block sec:authorize="hasAnyRole('ADMIN','ACHETEUR','GESTIONNAIRE_STOCK')">
+            <div class="titre-section">Catalogue</div>
+            <ul class="nav flex-column">
+                <li>
+                    <a class="nav-link" th:href="@{/articles}"
+                       th:classappend="${#strings.startsWith(urlCourante, '/articles')} ? 'active'">
+                        <i class="bi bi-tags"></i> Articles</a>
+                </li>
+            </ul>
+        </th:block>
 
         <th:block sec:authorize="hasRole('ADMIN')">
             <div class="titre-section">Administration</div>

@@ -18,8 +18,11 @@ public class SecurityConfig {
             .authorizeHttpRequests(auth -> auth
                 // Ressources publiques
                 .requestMatchers("/login", "/webjars/**", "/css/**", "/js/**", "/images/**", "/favicon.ico", "/error").permitAll()
-                // Acces par module (les regles des achats, du stock, de la fabrication et des ventes
+                // Acces par module (les regles du stock, de la fabrication et des ventes
                 // s'ajoutent ici avec leurs modules, sur le modele de Tantana)
+                .requestMatchers("/achats/**").hasAnyRole("ADMIN", "ACHETEUR")
+                // Catalogue partage : consulte par les achats et le stock
+                .requestMatchers("/articles/**").hasAnyRole("ADMIN", "ACHETEUR", "GESTIONNAIRE_STOCK")
                 .requestMatchers("/admin/**").hasRole("ADMIN")
                 // Tout le reste : il suffit d'etre connecte
                 .anyRequest().authenticated())

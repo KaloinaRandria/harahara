@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="fr"
+      xmlns:th="http://www.thymeleaf.org"
+      xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout}">
+<head>
+    <title>Articles</title>
+</head>
+<body>
+<h1 layout:fragment="titre-page" class="h5 mb-0">Articles</h1>
+
+<main layout:fragment="content">
+    <div th:replace="~{fragments/commun :: alertes}"></div>
+
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <p class="text-muted mb-0"><span th:text="${page.totalElements}">0</span> article(s)</p>
+        <a th:href="@{/articles/nouveau}" class="btn btn-primary"><i class="bi bi-plus-lg"></i> Nouvel article</a>
+    </div>
+
+    <form th:action="@{/articles}" method="get" class="row g-2 mb-3">
+        <div class="col-12 col-md-5">
+            <div class="input-group">
+                <span class="input-group-text"><i class="bi bi-search"></i></span>
+                <input type="search" name="q" th:value="${q}" class="form-control" placeholder="Référence ou désignation">
+            </div>
+        </div>
+        <div class="col-6 col-md-3">
+            <select name="type" class="form-select" onchange="this.form.submit()">
+                <option value="">Tous les types</option>
+                <option th:each="t : ${types}" th:value="${t}" th:text="${t.libelle}"
+                        th:selected="${t == type}">Type</option>
+            </select>
+        </div>
+        <div class="col-6 col-md-2">
+            <select name="statut" class="form-select" onchange="this.form.submit()">
+                <option value="actifs" th:selected="${statut == 'actifs'}">Actifs</option>
+                <option value="inactifs" th:selected="${statut == 'inactifs'}">Inactifs</option>
+                <option value="tous" th:selected="${statut == 'tous'}">Tous</option>
+            </select>
+        </div>
+        <div class="col-12 col-md-2 d-grid">
+            <button class="btn btn-outline-secondary" type="submit">Rechercher</button>
+        </div>
+    </form>
+
+    <div class="card border-0 shadow-sm">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                <tr>
+                    <th>Référence</th>
+                    <th>Désignation</th>
+                    <th>Type</th>
+                    <th>Unité de stock</th>
+                    <th>Achat</th>
+                    <th>Statut</th>
+                    <th class="text-end">Actions</th>
+                </tr>
+                </thead>
+                <tbody>
+                <tr th:if="${page.empty}">
+                    <td colspan="7" class="text-center text-muted py-4">Aucun article trouvé</td>
+                </tr>
+                <tr th:each="a : ${page.content}" th:classappend="${!a.actif} ? 'text-muted'">
+                    <td><code th:text="${a.reference}">ART-0001</code></td>
+                    <td>
+                        <div th:text="${a.designation}">Désignation</div>
+                        <div class="small text-muted text-truncate" style="max-width:380px"
+                             th:if="${a.description}" th:text="${a.description}">description</div>
+                    </td>
+                    <td><span class="badge" th:classappend="'text-bg-' + ${a.type.couleur}"
+                              th:text="${a.type.libelle}" th:title="${a.type.description}">Type</span></td>
+                    <td th:text="${a.unite.libelle}">Pièce</td>
+                    <td class="small">
+                        <th:block th:if="${a.achatParConditionnement}">
+                            <i class="bi bi-box-seam text-muted"></i>
+                            <span th:text="${a.uniteAchat.libelle} + ' de ' + ${@nombres.qte(a.quantiteParUniteAchat)} + ' ' + ${#strings.toLowerCase(a.unite.libelle)} + '(s)'">Paquet de 100 pièce(s)</span>
+                        </th:block>
+                        <span th:if="${!a.achatParConditionnement and a.type.achetable}" class="text-muted">À l'unité</span>
+                        <span th:unless="${a.type.achetable}" class="text-muted">Fabriqué</span>
+                    </td>
+                    <td><span th:replace="~{fragments/commun :: badgeStatut(${a.actif})}"></span></td>
+                    <td class="text-end text-nowrap">
+                        <a th:href="@{/articles/{id}/modifier(id=${a.id})}" class="btn btn-sm btn-outline-primary"
+                           title="Modifier"><i class="bi bi-pencil"></i></a>
+                        <form th:replace="~{fragments/commun :: boutonStatut('/articles/' + ${a.id} + '/statut', ${a.actif})}"></form>
+                    </td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <nav th:replace="~{fragments/commun :: pagination(${page})}"></nav>
+</main>
+</body>
+</html>
