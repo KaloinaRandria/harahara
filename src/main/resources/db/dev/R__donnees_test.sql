@@ -57,3 +57,270 @@ FROM (VALUES
 JOIN utilisateur u ON u.username = a.username
 JOIN role r        ON r.code     = a.code
 ON CONFLICT DO NOTHING;
+
+-- =====================================================================
+-- Module Achats : fournisseurs locaux, articles, bons de commande
+-- =====================================================================
+
+INSERT INTO fournisseur (nom, contact, telephone, email, adresse, nif, stat, actif) VALUES
+    ('Quincaillerie Andravoahangy', 'Rakoto Jean',   '034 11 222 33', 'contact@quinc-andra.test', 'Andravoahangy, Antananarivo', '3000123456', '46101 11 2010 0 01234', TRUE),
+    ('Fer et Acier Tana',          'Rasoa Hanta',   '032 44 555 66', 'ventes@feracier.test',     'Zone Forello, Tanjombato',   '3000654321', NULL,                    TRUE),
+    ('Scierie Ambohimanarina',     'Randria Paul',  '033 77 888 99', NULL,                       'Ambohimanarina, Antananarivo', NULL,       NULL,                    TRUE),
+    ('Ancien Fournisseur',         NULL,            NULL,            NULL,                       NULL,                          NULL,       NULL,                    FALSE)
+ON CONFLICT ((LOWER(nom))) DO NOTHING;
+
+-- Articles : la beche (produit fini) est fabriquee avec 2 kg de lame ressort et un manche ;
+-- les clous et les rivets s'achetent obligatoirement par paquet mais se gerent a la piece.
+INSERT INTO article (reference, designation, type_article_id, unite_id, unite_achat_id, quantite_par_unite_achat, description) VALUES
+    ('ART-0001', 'Lame ressort',         pg_temp.ref('type_article', 'MATIERE_PREMIERE'), pg_temp.ref('unite', 'KG'),    NULL, NULL, 'Acier de récupération pour les outils forgés'),
+    ('ART-0002', 'Manche en bois',       pg_temp.ref('type_article', 'MATIERE_PREMIERE'), pg_temp.ref('unite', 'PIECE'), NULL, NULL, 'Manche en eucalyptus, 1,10 m'),
+    ('ART-0003', 'Bêche',                pg_temp.ref('type_article', 'PRODUIT_FINI'),     pg_temp.ref('unite', 'PIECE'), NULL, NULL, 'Bêche forgée avec manche'),
+    ('ART-0004', 'Clous 8 cm',           pg_temp.ref('type_article', 'NEGOCE'),           pg_temp.ref('unite', 'PIECE'), pg_temp.ref('unite', 'PAQUET'), 100, 'Achetés par paquet de 100, vendus à la pièce'),
+    ('ART-0005', 'Fil de fer recuit',    pg_temp.ref('type_article', 'MATIERE_PREMIERE'), pg_temp.ref('unite', 'KG'),    NULL, NULL, NULL),
+    ('ART-0006', 'Rivets acier',         pg_temp.ref('type_article', 'MATIERE_PREMIERE'), pg_temp.ref('unite', 'PIECE'), pg_temp.ref('unite', 'PAQUET'), 50,  'Fixation lame / manche, paquet de 50'),
+    ('ART-0007', 'Ancienne pioche',      pg_temp.ref('type_article', 'NEGOCE'),           pg_temp.ref('unite', 'PIECE'), NULL, NULL, 'Article désactivé'),
+    ('ART-0008', 'Râteau',               pg_temp.ref('type_article', 'PRODUIT_FINI'),     pg_temp.ref('unite', 'PIECE'), NULL, NULL, 'Râteau forgé 12 dents')
+ON CONFLICT (reference) DO NOTHING;
+UPDATE article SET actif = FALSE WHERE reference = 'ART-0007';
+
+-- Le compteur ART repart apres la plus grande reference existante
+INSERT INTO numerotation (prefixe, annee, dernier)
+SELECT 'ART', 0, COALESCE(MAX(CAST(SUBSTRING(reference FROM '^ART-([0-9]{1,9})$') AS INTEGER)), 0) FROM article
+ON CONFLICT (prefixe, annee) DO UPDATE SET dernier = GREATEST(numerotation.dernier, EXCLUDED.dernier);
+
+INSERT INTO commande_achat (numero, fournisseur_id, date_commande, date_livraison_prevue, statut_id, observations, cree_par_id)
+SELECT c.numero, f.id, c.date_commande, c.livraison, pg_temp.ref('statut_commande', c.statut), c.obs, u.id
+FROM (VALUES
+        ('CA-2026-0001', 'Quincaillerie Andravoahangy', DATE '2026-12-12', DATE '2026-12-19', 'BROUILLON', 'Devis du 11/12 à confirmer'),
+        ('CA-2026-0002', 'Fer et Acier Tana',           DATE '2026-12-01', DATE '2026-12-10', 'COMMANDEE', 'Livraison à l''atelier'),
+        ('CA-2026-0003', 'Scierie Ambohimanarina',      DATE '2026-12-08', DATE '2026-12-22', 'COMMANDEE', NULL),
+        ('CA-2026-0004', 'Quincaillerie Andravoahangy', DATE '2026-11-20', DATE '2026-11-27', 'ANNULEE',   'Remplacée par CA-2026-0001')
+     ) AS c (numero, fournisseur, date_commande, livraison, statut, obs)
+JOIN fournisseur f ON f.nom = c.fournisseur
+JOIN utilisateur u ON u.username = 'acheteur'
+ON CONFLICT (numero) DO NOTHING;
+
+-- Lignes : quantite et prix dans l'unite de commande (paquet pour les articles conditionnes)
+INSERT INTO ligne_commande_achat (commande_id, article_id, unite_commande_id, quantite_par_unite, quantite_commandee, prix_unitaire)
+SELECT c.id, a.id, COALESCE(a.unite_achat_id, a.unite_id), COALESCE(a.quantite_par_unite_achat, 1), l.quantite, l.prix
+FROM (VALUES
+        ('CA-2026-0001', 'ART-0004',   5,  12000),
+        ('CA-2026-0001', 'ART-0005',  10,   9500),
+        ('CA-2026-0001', 'ART-0006',   4,   7500),
+        ('CA-2026-0002', 'ART-0001', 200,   4500),
+        ('CA-2026-0003', 'ART-0002', 100,   3000),
+        ('CA-2026-0004', 'ART-0004',   3,  12500)
+     ) AS l (numero, reference, quantite, prix)
+JOIN commande_achat c ON c.numero = l.numero
+JOIN article a        ON a.reference = l.reference
+ON CONFLICT (commande_id, article_id) DO NOTHING;
+
+UPDATE commande_achat c
+SET montant_total = t.total
+FROM (SELECT commande_id, SUM(quantite_commandee * prix_unitaire) AS total
+      FROM ligne_commande_achat GROUP BY commande_id) t
+WHERE t.commande_id = c.id AND c.numero LIKE 'CA-2026-000_';
+
+INSERT INTO numerotation (prefixe, annee, dernier) VALUES ('CA', 2026, 4)
+ON CONFLICT (prefixe, annee) DO UPDATE SET dernier = GREATEST(numerotation.dernier, EXCLUDED.dernier);
+
+-- =====================================================================
+-- Module Ventes : stock initial, prix de vente, clients, ventes
+-- =====================================================================
+
+-- Stock initial (en unites de stock) au cout unitaire du moment. La fabrication n'existant
+-- pas encore, le stock et le CMUP des produits finis viennent d'ici. Rejoue sans doublon.
+INSERT INTO stock (article_id, quantite, cmup)
+SELECT a.id, s.quantite, s.cout
+FROM (VALUES
+        ('ART-0001', 500,  4500),
+        ('ART-0002', 120,  3000),
+        ('ART-0003',  40, 18000),
+        ('ART-0004', 1250,  120),
+        ('ART-0005',  80,  9500),
+        ('ART-0006', 600,   150),
+        ('ART-0008',  15, 14000)
+     ) AS s (reference, quantite, cout)
+JOIN article a ON a.reference = s.reference
+ON CONFLICT (article_id) DO NOTHING;
+
+INSERT INTO mouvement_stock (article_id, type_mouvement_id, quantite, cout_unitaire, quantite_apres, cmup_apres, reference, utilisateur_id)
+SELECT s.article_id, pg_temp.ref('type_mouvement', 'STOCK_INITIAL'), s.quantite, s.cmup, s.quantite, s.cmup, 'STOCK-INITIAL', u.id
+FROM stock s
+JOIN utilisateur u ON u.username = 'admin'
+WHERE s.quantite > 0
+  AND NOT EXISTS (SELECT 1 FROM mouvement_stock m WHERE m.article_id = s.article_id);
+
+-- Prix de vente HT : produits finis et negoce seulement. Les clous se vendent a la piece
+-- (150) ou au paquet de 100 a un prix de gros (13 500 au lieu de 15 000).
+UPDATE article a SET prix_vente_ht = p.prix, prix_vente_conditionnement_ht = p.prix_paquet
+FROM (VALUES
+        ('ART-0003', 25000, NULL),
+        ('ART-0004',   150, 13500),
+        ('ART-0007',  9000, NULL),
+        ('ART-0008', 21000, NULL)
+     ) AS p (reference, prix, prix_paquet)
+WHERE a.reference = p.reference AND a.prix_vente_ht IS NULL;
+
+INSERT INTO client (nom, type_client_id, telephone, email, adresse, nif, stat, plafond_credit, actif)
+SELECT c.nom, pg_temp.ref('type_client', c.type), c.tel, c.email, c.adresse, c.nif, c.stat, c.plafond, c.actif
+FROM (VALUES
+        ('Quincaillerie Analakely',    'PROFESSIONNEL', '034 20 111 22', 'achat@quinc-analakely.test', 'Analakely, Antananarivo', '4000111222', '46102 11 2015 0 05678', 2000000, TRUE),
+        ('Coopérative agricole Itasy', 'PROFESSIONNEL', '033 15 333 44', NULL,                         'Miarinarivo, Itasy',      '4000333444', '01111 11 2019 0 00042',  500000, TRUE),
+        ('Rabe Hery',                  'PARTICULIER',   '032 05 555 66', NULL,                         'Ambohijatovo',            NULL,         NULL,                          0, TRUE),
+        ('Ancien Client',              'PARTICULIER',   NULL,            NULL,                         NULL,                      NULL,         NULL,                          0, FALSE)
+     ) AS c (nom, type, tel, email, adresse, nif, stat, plafond, actif)
+WHERE NOT EXISTS (SELECT 1 FROM client x WHERE LOWER(x.nom) = LOWER(c.nom));
+
+-- Ventes : DEV-1 brouillon, DEV-2 a valider (se testent dans l'application) ; DEV-3 et DEV-4
+-- sont inserees en brouillon puis facturees plus bas (sortie de stock, numero FV).
+-- Repere de rejeu : l'observation commence par « DEV- ».
+INSERT INTO vente (client_id, date_vente, statut_id, taux_tva, observations, motif_controle, vendeur_id)
+SELECT c.id, CURRENT_DATE, pg_temp.ref('statut_vente', v.statut), (SELECT taux_tva FROM parametre WHERE id = 1),
+       v.obs, v.motif, u.id
+FROM (VALUES
+        ('Rabe Hery',               'BROUILLON', 'vendeur', 'DEV-1 Bêches et clous à la pièce', NULL),
+        ('Quincaillerie Analakely', 'A_VALIDER', 'maker',   'DEV-2 Clous au paquet et à la pièce, prix négocié',
+         'ART-0004 (paquet) : remise de 18,52 % (plafond vendeur 10 %)'),
+        ('Coopérative agricole Itasy', 'BROUILLON', 'vendeur', 'DEV-3 Facture à crédit : bêches, clous au paquet et à la pièce', NULL),
+        ('Rabe Hery',                  'BROUILLON', 'vendeur', 'DEV-4 Facture payée comptant', NULL)
+     ) AS v (client, statut, vendeur, obs, motif)
+JOIN client c      ON c.nom = v.client
+JOIN utilisateur u ON u.username = v.vendeur
+WHERE NOT EXISTS (SELECT 1 FROM vente x WHERE x.observations = v.obs);
+
+-- Lignes : unite vendue et contenance figees ; prix dans l'unite vendue
+INSERT INTO ligne_vente (vente_id, article_id, unite_vente_id, quantite_par_unite, quantite,
+                         prix_catalogue_ht, remise_pct, prix_unitaire_ht, montant_ht)
+SELECT v.id, a.id,
+       CASE WHEN l.paquet THEN a.unite_achat_id ELSE a.unite_id END,
+       CASE WHEN l.paquet THEN a.quantite_par_unite_achat ELSE 1 END,
+       l.quantite, l.catalogue, l.remise, l.net, l.quantite * l.net
+FROM (VALUES
+        ('DEV-1 Bêches et clous à la pièce',                   'ART-0003', FALSE,  2, 25000,  0.00, 25000),
+        ('DEV-1 Bêches et clous à la pièce',                   'ART-0004', FALSE, 30,   150,  0.00,   150),
+        ('DEV-2 Clous au paquet et à la pièce, prix négocié', 'ART-0004', TRUE,   3, 13500, 18.52, 11000),
+        ('DEV-2 Clous au paquet et à la pièce, prix négocié', 'ART-0004', FALSE, 50,   150,  0.00,   150),
+        ('DEV-3 Facture à crédit : bêches, clous au paquet et à la pièce', 'ART-0003', FALSE,  5, 25000, 0.00, 25000),
+        ('DEV-3 Facture à crédit : bêches, clous au paquet et à la pièce', 'ART-0004', TRUE,   2, 13500, 0.00, 13500),
+        ('DEV-3 Facture à crédit : bêches, clous au paquet et à la pièce', 'ART-0004', FALSE, 40,   150, 0.00,   150),
+        ('DEV-4 Facture payée comptant',                                  'ART-0008', FALSE,  1, 21000, 0.00, 21000)
+     ) AS l (obs, reference, paquet, quantite, catalogue, remise, net)
+JOIN vente v   ON v.observations = l.obs AND v.numero IS NULL
+JOIN article a ON a.reference = l.reference
+ON CONFLICT (vente_id, article_id, unite_vente_id) DO NOTHING;
+
+UPDATE vente v
+SET total_brut_ht = t.brut, total_ht = t.ht, total_remise = t.brut - t.ht,
+    total_tva = ROUND(t.ht * v.taux_tva / 100), total_ttc = t.ht + ROUND(t.ht * v.taux_tva / 100)
+FROM (SELECT vente_id, ROUND(SUM(quantite * prix_catalogue_ht)) AS brut, ROUND(SUM(montant_ht)) AS ht
+      FROM ligne_vente GROUP BY vente_id) t
+WHERE t.vente_id = v.id AND v.numero IS NULL AND v.observations LIKE 'DEV-%';
+
+-- Facturation de DEV-3 et DEV-4 (comme VenteService.finaliser) : numero FV, sortie de stock
+-- en unites de stock au CMUP, cout fige sur la ligne, marge. Seulement si encore brouillon.
+DO $dev$
+DECLARE
+    v RECORD;
+    l RECORD;
+    v_stock RECORD;
+    v_numero TEXT;
+    v_qte NUMERIC;
+BEGIN
+    FOR v IN SELECT * FROM vente
+             WHERE observations IN ('DEV-3 Facture à crédit : bêches, clous au paquet et à la pièce',
+                                    'DEV-4 Facture payée comptant')
+               AND statut_id = pg_temp.ref('statut_vente', 'BROUILLON')
+             ORDER BY id
+    LOOP
+        INSERT INTO numerotation (prefixe, annee, dernier)
+        VALUES ('FV', EXTRACT(YEAR FROM CURRENT_DATE)::INT, 1)
+        ON CONFLICT (prefixe, annee) DO UPDATE SET dernier = numerotation.dernier + 1
+        RETURNING 'FV-' || annee || '-' || LPAD(dernier::TEXT, 4, '0') INTO v_numero;
+
+        FOR l IN SELECT * FROM ligne_vente WHERE vente_id = v.id ORDER BY article_id, quantite_par_unite LOOP
+            v_qte := l.quantite * l.quantite_par_unite;
+            UPDATE stock SET quantite = quantite - v_qte, date_maj = CURRENT_TIMESTAMP
+            WHERE article_id = l.article_id
+            RETURNING quantite, cmup INTO v_stock;
+            UPDATE ligne_vente SET cout_unitaire = v_stock.cmup WHERE id = l.id;
+            INSERT INTO mouvement_stock (article_id, type_mouvement_id, quantite, cout_unitaire, quantite_apres,
+                                         cmup_apres, reference, vente_id, utilisateur_id)
+            VALUES (l.article_id, pg_temp.ref('type_mouvement', 'SORTIE_VENTE'), v_qte, v_stock.cmup,
+                    v_stock.quantite, v_stock.cmup, v_numero, v.id, v.vendeur_id);
+        END LOOP;
+
+        UPDATE vente x
+        SET numero = v_numero, statut_id = pg_temp.ref('statut_vente', 'VALIDEE'), date_validation = CURRENT_TIMESTAMP,
+            cout_total = c.cout, marge_totale = x.total_ht - c.cout
+        FROM (SELECT ROUND(SUM(cout_unitaire * quantite * quantite_par_unite)) AS cout
+              FROM ligne_vente WHERE vente_id = v.id) c
+        WHERE x.id = v.id;
+    END LOOP;
+END
+$dev$;
+
+-- Paiements : DEV-3 payee en partie (MVola, a credit pour le reste), DEV-4 soldee en especes
+INSERT INTO paiement (vente_id, date_paiement, montant, mode_paiement_id, reference, saisi_par_id)
+SELECT v.id, CURRENT_DATE, p.montant, pg_temp.ref('mode_paiement', p.mode), p.reference, u.id
+FROM (VALUES
+        ('DEV-3 Facture à crédit : bêches, clous au paquet et à la pièce', 100000, 'MVOLA',   'MP-DEV-0001'),
+        ('DEV-4 Facture payée comptant',                                  25200, 'ESPECES', NULL)
+     ) AS p (obs, montant, mode, reference)
+JOIN vente v       ON v.observations = p.obs AND v.statut_id = pg_temp.ref('statut_vente', 'VALIDEE')
+JOIN utilisateur u ON u.username = 'vendeur'
+WHERE NOT EXISTS (SELECT 1 FROM paiement x WHERE x.vente_id = v.id);
+
+UPDATE vente v SET montant_paye = p.total
+FROM (SELECT vente_id, SUM(montant) AS total FROM paiement WHERE NOT annule GROUP BY vente_id) p
+WHERE p.vente_id = v.id AND v.observations LIKE 'DEV-%';
+
+-- Avoir sur DEV-3 (comme AvoirService.creer) : 1 beche rendue, retour en stock au cout de la facture
+DO $dev$
+DECLARE
+    v_vente RECORD;
+    v_ligne RECORD;
+    v_numero TEXT;
+    v_avoir BIGINT;
+    v_ht NUMERIC;
+    v_tva NUMERIC;
+    v_stock RECORD;
+BEGIN
+    SELECT * INTO v_vente FROM vente
+    WHERE observations = 'DEV-3 Facture à crédit : bêches, clous au paquet et à la pièce'
+      AND statut_id = pg_temp.ref('statut_vente', 'VALIDEE');
+    IF v_vente.id IS NULL OR EXISTS (SELECT 1 FROM avoir WHERE vente_id = v_vente.id) THEN
+        RETURN;
+    END IF;
+    SELECT lv.* INTO v_ligne FROM ligne_vente lv JOIN article a ON a.id = lv.article_id
+    WHERE lv.vente_id = v_vente.id AND a.reference = 'ART-0003';
+
+    INSERT INTO numerotation (prefixe, annee, dernier)
+    VALUES ('AV', EXTRACT(YEAR FROM CURRENT_DATE)::INT, 1)
+    ON CONFLICT (prefixe, annee) DO UPDATE SET dernier = numerotation.dernier + 1
+    RETURNING 'AV-' || annee || '-' || LPAD(dernier::TEXT, 4, '0') INTO v_numero;
+
+    v_ht := v_ligne.prix_unitaire_ht;
+    v_tva := ROUND(v_ht * v_vente.taux_tva / 100);
+    INSERT INTO avoir (numero, vente_id, date_avoir, motif, taux_tva, total_ht, total_tva, total_ttc, cout_total, saisi_par_id)
+    SELECT v_numero, v_vente.id, CURRENT_DATE, 'DEV Retour client : bêche au manche fêlé', v_vente.taux_tva,
+           v_ht, v_tva, v_ht + v_tva, ROUND(v_ligne.cout_unitaire), u.id
+    FROM utilisateur u WHERE u.username = 'checker'
+    RETURNING id INTO v_avoir;
+    INSERT INTO ligne_avoir (avoir_id, ligne_vente_id, quantite, montant_ht, retour_stock)
+    VALUES (v_avoir, v_ligne.id, 1, v_ht, TRUE);
+    UPDATE ligne_vente SET quantite_avoir = quantite_avoir + 1 WHERE id = v_ligne.id;
+    UPDATE vente SET montant_avoirs = montant_avoirs + v_ht + v_tva WHERE id = v_vente.id;
+
+    UPDATE stock
+    SET cmup = ROUND((quantite * cmup + v_ligne.cout_unitaire) / (quantite + 1), 4),
+        quantite = quantite + 1, date_maj = CURRENT_TIMESTAMP
+    WHERE article_id = v_ligne.article_id
+    RETURNING quantite, cmup INTO v_stock;
+    INSERT INTO mouvement_stock (article_id, type_mouvement_id, quantite, cout_unitaire, quantite_apres,
+                                 cmup_apres, reference, vente_id, avoir_id, utilisateur_id)
+    SELECT v_ligne.article_id, pg_temp.ref('type_mouvement', 'RETOUR_VENTE'), 1, v_ligne.cout_unitaire,
+           v_stock.quantite, v_stock.cmup, v_numero, v_vente.id, v_avoir, u.id
+    FROM utilisateur u WHERE u.username = 'checker';
+END
+$dev$;

@@ -18,6 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -47,11 +48,20 @@ public class ReferentielService {
 
     /**
      * Nombre de documents qui utilisent chaque valeur (id -> nombre).
-     * Aucun document ne reference encore ces listes : chaque module (articles, paiements,
-     * inventaires) ajoutera sa requete « compterUtilisations » dans son repository et ici.
+     * Chaque module ajoute sa requete « compterUtilisations » dans le repository de la liste
+     * (unites : articles et lignes de commande). Les listes encore inutilisees renvoient une carte vide.
      */
     public Map<Short, Long> utilisations(ListeReferentiel liste) {
-        return Map.of();
+        List<Object[]> lignes = switch (liste) {
+            case UNITES -> uniteRepository.compterUtilisations();
+            case MODES_PAIEMENT -> modePaiementRepository.compterUtilisations();
+            case MOTIFS_ECART -> List.of();
+        };
+        Map<Short, Long> resultat = new HashMap<>();
+        for (Object[] l : lignes) {
+            resultat.put(((Number) l[0]).shortValue(), ((Number) l[1]).longValue());
+        }
+        return resultat;
     }
 
     public ReferentielModifiable trouver(ListeReferentiel liste, Short id) {
@@ -145,7 +155,11 @@ public class ReferentielService {
     // ===================== Validation d'une valeur saisie =====================
 
     public Unite choisirUnite(Short id, Unite actuelle) {
-        return choisir(uniteRepository::findById, id, actuelle, "unite.id", "L'unité");
+        return choisirUnite(id, actuelle, "unite.id");
+    }
+
+    public Unite choisirUnite(Short id, Unite actuelle, String champ) {
+        return choisir(uniteRepository::findById, id, actuelle, champ, "L'unité");
     }
 
     public ModePaiement choisirModePaiement(Short id) {

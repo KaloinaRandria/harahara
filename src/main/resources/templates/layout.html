@@ -44,7 +44,57 @@
             </li>
         </ul>
 
-        <!-- Sections Achats, Fabrication, Ventes & stock, Catalogue : ajoutees avec leurs modules -->
+        <th:block sec:authorize="hasAnyRole('ADMIN','ACHETEUR')">
+            <div class="titre-section">Achats</div>
+            <ul class="nav flex-column">
+                <li>
+                    <a class="nav-link" th:href="@{/achats/commandes}"
+                       th:classappend="${#strings.startsWith(urlCourante, '/achats/commandes')} ? 'active'">
+                        <i class="bi bi-cart3"></i> Bons de commande</a>
+                </li>
+                <li>
+                    <a class="nav-link" th:href="@{/achats/fournisseurs}"
+                       th:classappend="${#strings.startsWith(urlCourante, '/achats/fournisseurs')} ? 'active'">
+                        <i class="bi bi-truck"></i> Fournisseurs</a>
+                </li>
+            </ul>
+        </th:block>
+
+        <!-- Section Fabrication : ajoutee avec son module -->
+
+        <th:block sec:authorize="hasAnyRole('ADMIN','VENDEUR','GESTIONNAIRE_STOCK')">
+            <div class="titre-section">Ventes &amp; stock</div>
+            <ul class="nav flex-column">
+                <li sec:authorize="hasAnyRole('ADMIN','VENDEUR')">
+                    <a class="nav-link d-flex align-items-center" th:href="@{/ventes}"
+                       th:classappend="${#strings.startsWith(urlCourante, '/ventes')} ? 'active'">
+                        <i class="bi bi-receipt"></i> Ventes
+                        <span th:if="${ventesAValider > 0}" class="badge rounded-pill text-bg-warning ms-auto"
+                              th:text="${ventesAValider}" title="Ventes à contrôler">1</span></a>
+                </li>
+                <li sec:authorize="hasAnyRole('ADMIN','VENDEUR')">
+                    <a class="nav-link" th:href="@{/clients}"
+                       th:classappend="${#strings.startsWith(urlCourante, '/clients')} ? 'active'">
+                        <i class="bi bi-person-lines-fill"></i> Clients</a>
+                </li>
+                <li sec:authorize="hasAnyRole('ADMIN','GESTIONNAIRE_STOCK')">
+                    <a class="nav-link" th:href="@{/stock}"
+                       th:classappend="${#strings.startsWith(urlCourante, '/stock')} ? 'active'">
+                        <i class="bi bi-box-seam"></i> Stock</a>
+                </li>
+            </ul>
+        </th:block>
+
+        <th:block sec:authorize="hasAnyRole('ADMIN','ACHETEUR','GESTIONNAIRE_STOCK')">
+            <div class="titre-section">Catalogue</div>
+            <ul class="nav flex-column">
+                <li>
+                    <a class="nav-link" th:href="@{/articles}"
+                       th:classappend="${#strings.startsWith(urlCourante, '/articles')} ? 'active'">
+                        <i class="bi bi-tags"></i> Articles</a>
+                </li>
+            </ul>
+        </th:block>
 
         <th:block sec:authorize="hasRole('ADMIN')">
             <div class="titre-section">Administration</div>
