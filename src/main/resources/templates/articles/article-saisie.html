@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="fr"
+      xmlns:th="http://www.thymeleaf.org"
+      xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      xmlns:sec="http://www.thymeleaf.org/extras/spring-security"
+      layout:decorate="~{layout}">
+<head>
+    <title th:text="${article.id == null} ? 'Nouvel article' : 'Modifier l\'article'">Article</title>
+</head>
+<body>
+<h1 layout:fragment="titre-page" class="h5 mb-0"
+    th:text="${article.id == null} ? 'Nouvel article' : 'Modifier l\'article ' + ${article.reference}">Article</h1>
+
+<main layout:fragment="content">
+    <div class="card border-0 shadow-sm">
+        <div class="card-body p-4">
+            <form th:action="@{/articles/enregistrer}" th:object="${article}" method="post" novalidate id="form-article">
+                <input type="hidden" th:field="*{id}">
+
+                <div th:if="${#fields.hasGlobalErrors()}" class="alert alert-danger">
+                    <p th:each="e : ${#fields.globalErrors()}" th:text="${e}" class="mb-0">Erreur</p>
+                </div>
+
+                <div class="row g-3">
+                    <div class="col-md-4">
+                        <label for="reference" class="form-label">Référence</label>
+                        <!-- generee par le serveur a la creation : affichee seulement, jamais envoyee -->
+                        <input type="text" id="reference" class="form-control" readonly tabindex="-1"
+                               th:value="${article.reference}"
+                               th:placeholder="${article.id == null} ? 'Générée automatiquement' : ''">
+                    </div>
+                    <div class="col-md-8">
+                        <label for="designation" class="form-label">Désignation <span class="text-danger">*</span></label>
+                        <input type="text" th:field="*{designation}" class="form-control"
+                               th:classappend="${#fields.hasErrors('designation')} ? 'is-invalid'" maxlength="200" autofocus>
+                        <div class="invalid-feedback" th:errors="*{designation}">Erreur</div>
+                    </div>
+                    <div class="col-md-4">
+                        <label for="type" class="form-label">Type <span class="text-danger">*</span></label>
+                        <select th:field="*{type}" class="form-select"
+                                th:classappend="${#fields.hasErrors('type')} ? 'is-invalid'">
+                            <option th:each="t : ${types}" th:value="${t}" th:text="${t.libelle}"
+                                    th:attr="data-achetable=${t.achetable}, data-vendable=${t.vendable}">Type</option>
+                        </select>
+                        <div class="invalid-feedback" th:errors="*{type}">Erreur</div>
+                        <div class="form-text" id="aide-type"></div>
+                    </div>
+                    <div class="col-md-4">
+                        <label for="unite.id" class="form-label">Unité de stock et de vente <span class="text-danger">*</span></label>
+                        <select th:field="*{unite.id}" class="form-select"
+                                th:classappend="${#fields.hasErrors('unite.id')} ? 'is-invalid'">
+                            <option th:each="u : ${unites}" th:value="${u.id}"
+                                    th:text="${u.libelle} + (${u.actif} ? '' : ' (désactivée)')">Pièce</option>
+                        </select>
+                        <div class="invalid-feedback" th:errors="*{unite.id}">Erreur</div>
+                    </div>
+                </div>
+
+                <!-- Conditionnement : masque pour un produit fini (jamais achete) -->
+                <fieldset class="border rounded-3 p-3 mt-4" id="bloc-conditionnement">
+                    <legend class="float-none w-auto px-2 fs-6 mb-0">Conditionnement</legend>
+                    <p class="small text-muted">
+                        À renseigner seulement si l'article s'achète <strong>obligatoirement</strong> par paquet
+                        (ou carton, sac…). Les commandes se feront alors en nombre entier de paquets et la réception
+                        convertira en unités de stock. À la vente, le client choisit la pièce ou le paquet.
+                    </p>
+                    <div class="row g-3">
+                        <div class="col-md-4">
+                            <label for="uniteAchat.id" class="form-label">Unité d'achat</label>
+                            <select th:field="*{uniteAchat.id}" class="form-select"
+                                    th:classappend="${#fields.hasErrors('uniteAchat.id')} ? 'is-invalid'">
+                                <option value="">Aucun : achat à l'unité de stock</option>
+                                <option th:each="u : ${unites}" th:value="${u.id}"
+                                        th:text="${u.libelle} + (${u.actif} ? '' : ' (désactivée)')">Paquet</option>
+                            </select>
+                            <div class="invalid-feedback" th:errors="*{uniteAchat.id}">Erreur</div>
+                        </div>
+                        <div class="col-md-5">
+                            <label for="quantiteParUniteAchat" class="form-label">Contenance</label>
+                            <div class="input-group has-validation">
+                                <span class="input-group-text">1 <span class="ms-1" id="libelle-unite-achat">paquet</span>&nbsp;=</span>
+                                <input type="number" step="0.001" min="0" th:field="*{quantiteParUniteAchat}"
+                                       class="form-control text-end"
+                                       th:classappend="${#fields.hasErrors('quantiteParUniteAchat')} ? 'is-invalid'">
+                                <span class="input-group-text" id="libelle-unite-stock">pièce(s)</span>
+                                <div class="invalid-feedback" th:errors="*{quantiteParUniteAchat}">Erreur</div>
+                            </div>
+                        </div>
+                    </div>
+                </fieldset>
+
+                <!-- Prix de vente : article vendable (produit fini, negoce) ; fixes par l'ADMIN seulement -->
+                <fieldset class="border rounded-3 p-3 mt-4" id="bloc-prix"
+                          th:with="admin=${#authorization.expression('hasRole(''ADMIN'')')}">
+                    <legend class="float-none w-auto px-2 fs-6 mb-0" th:text="|Prix de vente${ht}|">Prix de vente HT</legend>
+                    <p class="small text-muted" th:if="${admin}">
+                        Sans prix à l'unité, l'article n'est pas proposé à la vente. Le prix du paquet est facultatif :
+                        vide, il vaut le prix à l'unité × la contenance ; renseigné, c'est un prix de gros.
+                    </p>
+                    <p class="small text-muted" th:unless="${admin}">
+                        <i class="bi bi-lock"></i> Seul un administrateur peut modifier les prix de vente.
+                    </p>
+                    <div class="row g-3">
+                        <div class="col-md-4">
+                            <label for="prixVenteHt" class="form-label">Prix à l'unité de stock</label>
+                            <div class="input-group has-validation">
+                                <input type="number" step="0.01" min="0" th:field="*{prixVenteHt}" class="form-control text-end"
+                                       th:disabled="${!admin}" placeholder="Non vendable"
+                                       th:classappend="${#fields.hasErrors('prixVenteHt')} ? 'is-invalid'">
+                                <span class="input-group-text">MGA / <span class="ms-1" id="prix-unite-stock">pièce</span></span>
+                                <div class="invalid-feedback" th:errors="*{prixVenteHt}">Erreur</div>
+                            </div>
+                        </div>
+                        <div class="col-md-4" id="bloc-prix-paquet">
+                            <label for="prixVenteConditionnementHt" class="form-label">Prix du conditionnement</label>
+                            <div class="input-group has-validation">
+                                <input type="number" step="0.01" min="0" th:field="*{prixVenteConditionnementHt}" class="form-control text-end"
+                                       th:disabled="${!admin}" placeholder="Unité × contenance"
+                                       th:classappend="${#fields.hasErrors('prixVenteConditionnementHt')} ? 'is-invalid'">
+                                <span class="input-group-text">MGA / <span class="ms-1" id="prix-unite-paquet">paquet</span></span>
+                                <div class="invalid-feedback" th:errors="*{prixVenteConditionnementHt}">Erreur</div>
+                            </div>
+                            <div class="form-text" id="aide-prix-paquet"></div>
+                        </div>
+                        <div class="col-md-4" th:if="${admin}">
+                            <label for="motifPrix" class="form-label">Motif du changement</label>
+                            <input type="text" th:field="*{motifPrix}" class="form-control" maxlength="255"
+                                   placeholder="Hausse fournisseur, promotion…"
+                                   th:classappend="${#fields.hasErrors('motifPrix')} ? 'is-invalid'">
+                            <div class="invalid-feedback" th:errors="*{motifPrix}">Erreur</div>
+                        </div>
+                    </div>
+
+                    <div th:unless="${#lists.isEmpty(historiquePrix)}" class="mt-3">
+                        <h3 class="h6 small text-muted mb-2"><i class="bi bi-clock-history"></i> Historique des prix</h3>
+                        <div class="table-responsive">
+                            <table class="table table-sm small align-middle mb-0">
+                                <thead class="table-light">
+                                <tr>
+                                    <th>Date</th><th>Unité</th><th class="text-end">Ancien</th><th class="text-end">Nouveau</th>
+                                    <th class="text-end">CMUP du moment</th><th>Motif</th><th>Par</th>
+                                </tr>
+                                </thead>
+                                <tbody>
+                                <tr th:each="h : ${historiquePrix}">
+                                    <td class="text-nowrap" th:text="${#temporals.format(h.dateChangement, 'dd/MM/yyyy HH:mm')}">date</td>
+                                    <td th:text="${h.unite.libelle}">Pièce</td>
+                                    <td class="text-end text-nowrap" th:text="${h.ancienPrix != null} ? ${#numbers.formatDecimal(h.ancienPrix, 1, 'WHITESPACE', 2, 'COMMA')} : '—'">—</td>
+                                    <td class="text-end text-nowrap fw-semibold" th:text="${h.nouveauPrix != null} ? ${#numbers.formatDecimal(h.nouveauPrix, 1, 'WHITESPACE', 2, 'COMMA')} : 'retiré'">0</td>
+                                    <td class="text-end text-nowrap text-muted" th:text="${h.cmup != null} ? ${#numbers.formatDecimal(h.cmup, 1, 'WHITESPACE', 2, 'COMMA')} : '—'">—</td>
+                                    <td th:text="${h.motif}">motif</td>
+                                    <td th:text="${h.utilisateur.nomComplet}">nom</td>
+                                </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </fieldset>
+
+                <div class="mt-3">
+                    <label for="description" class="form-label">Description</label>
+                    <textarea th:field="*{description}" class="form-control" rows="3"
+                              th:classappend="${#fields.hasErrors('description')} ? 'is-invalid'"></textarea>
+                    <div class="invalid-feedback" th:errors="*{description}">Erreur</div>
+                </div>
+
+                <div class="d-flex gap-2 mt-4">
+                    <button type="submit" class="btn btn-primary"><i class="bi bi-check-lg"></i> Enregistrer</button>
+                    <a th:href="@{/articles}" class="btn btn-outline-secondary">Annuler</a>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script th:inline="javascript">
+        (function () {
+            const form = document.getElementById('form-article');
+            const type = form.querySelector('#type');
+            const unite = form.querySelector('[name="unite.id"]');
+            const uniteAchat = form.querySelector('[name="uniteAchat.id"]');
+            const contenance = form.querySelector('#quantiteParUniteAchat');
+            const bloc = document.getElementById('bloc-conditionnement');
+            const blocPrix = document.getElementById('bloc-prix');
+            const prix = form.querySelector('#prixVenteHt');
+            const prixPaquet = form.querySelector('#prixVenteConditionnementHt');
+            const fmt = new Intl.NumberFormat('fr-FR', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+            const aides = {
+                MATIERE_PREMIERE: 'Achetée puis consommée par la fabrication.',
+                PRODUIT_FINI: 'Fabriqué puis vendu : il ne se commande pas aux fournisseurs.',
+                NEGOCE: 'Acheté puis revendu tel quel.'
+            };
+            const libelle = (select) => {
+                const o = select.selectedOptions[0];
+                return o && o.value ? o.textContent.replace(' (désactivée)', '').toLowerCase() : '';
+            };
+            function maj() {
+                const achetable = type.selectedOptions[0].dataset.achetable === 'true';
+                bloc.hidden = !achetable;
+                if (!achetable) { uniteAchat.value = ''; contenance.value = ''; }
+                document.getElementById('aide-type').textContent = aides[type.value] || '';
+                document.getElementById('libelle-unite-achat').textContent = libelle(uniteAchat) || 'paquet';
+                document.getElementById('libelle-unite-stock').textContent = (libelle(unite) || 'unité') + '(s)';
+                contenance.disabled = !uniteAchat.value;
+                if (!uniteAchat.value) contenance.value = '';
+                // prix : seulement pour un article vendable ; prix du paquet seulement avec un conditionnement
+                const vendable = type.selectedOptions[0].dataset.vendable === 'true';
+                blocPrix.hidden = !vendable;
+                if (!vendable && !prix.disabled) { prix.value = ''; prixPaquet.value = ''; }
+                document.getElementById('prix-unite-stock').textContent = libelle(unite) || 'unité';
+                document.getElementById('prix-unite-paquet').textContent = libelle(uniteAchat) || 'paquet';
+                document.getElementById('bloc-prix-paquet').hidden = !uniteAchat.value;
+                const p = parseFloat(prix.value), c = parseFloat(contenance.value);
+                document.getElementById('aide-prix-paquet').textContent = !isNaN(p) && !isNaN(c) && prixPaquet.value === ''
+                    ? `Vide : ${fmt.format(p * c)} MGA (${libelle(unite) || 'unité'} × ${c})` : '';
+            }
+            [type, unite, uniteAchat].forEach((c) => c.addEventListener('change', maj));
+            [prix, prixPaquet, contenance].forEach((c) => c.addEventListener('input', maj));
+            maj();
+        })();
+    </script>
+</main>
+</body>
+</html>

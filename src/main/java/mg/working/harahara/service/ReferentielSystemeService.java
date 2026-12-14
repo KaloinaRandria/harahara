@@ -37,7 +37,13 @@ public class ReferentielSystemeService {
      * Tables declarees au fur et a mesure des modules (enum ValeurSysteme + convertisseur
      * + migration de la table + ligne ici). Tant que la liste est vide, l'onglet « Statuts » est masque.
      */
-    public static final List<Table> TABLES = List.of();
+    public static final List<Table> TABLES = List.of(
+            new Table("type_article", "Types d'article", true),
+            new Table("statut_commande", "Statuts des commandes d'achat", false),
+            new Table("type_mouvement", "Types de mouvement de stock", false),
+            new Table("type_client", "Types de client", false),
+            new Table("statut_vente", "Statuts des ventes", false),
+            new Table("statut_paiement", "Statuts de paiement des factures", false));
 
     /** Couleurs Bootstrap proposees pour les badges. */
     public static final List<String> COULEURS = List.of(
