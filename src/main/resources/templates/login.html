@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="fr" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Connexion - Harahara</title>
+    <link rel="stylesheet" th:href="@{/webjars/inter-ui/3.19.3/inter-latin.css}">
+    <link rel="stylesheet" th:href="@{/webjars/bootstrap/5.3.3/css/bootstrap.min.css}">
+    <link rel="stylesheet" th:href="@{/webjars/bootstrap-icons/1.11.3/font/bootstrap-icons.min.css}">
+    <link rel="stylesheet" th:href="@{/css/app.css}">
+    <!-- theme memorise (ou celui du systeme) applique avant l'affichage, comme dans le layout -->
+    <script>
+        (function (r) {
+            var t = null;
+            try { t = localStorage.getItem('tt-theme'); } catch (e) {}
+            if (t !== 'clair' && t !== 'sombre') t = window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'sombre' : 'clair';
+            r.setAttribute('data-bs-theme', t === 'sombre' ? 'dark' : 'light');
+        })(document.documentElement);
+    </script>
+</head>
+<body>
+<div id="barre-chargement" aria-hidden="true"></div>
+
+<div class="page-connexion">
+    <!-- ===== Panneau de marque ===== -->
+    <section class="panneau-marque">
+        <div class="d-flex align-items-center gap-2 position-relative" style="z-index:1">
+            <span class="d-inline-flex align-items-center justify-content-center"
+                  style="width:28px;height:28px;border-radius:8px;background:var(--tt-primaire)">
+                <i class="bi bi-box-seam text-white"></i></span>
+            <span class="fw-semibold text-white" style="font-size:1.0625rem">Harahara</span>
+        </div>
+
+        <div class="position-relative" style="z-index:1">
+            <h2 class="mb-3">Achats locaux, fabrication, stock et ventes, de la matière à la facture</h2>
+            <p class="mb-4">Coûts de revient des produits finis, marges et encaissements à jour à chaque validation</p>
+            <ul class="list-unstyled points mb-0">
+                <li><i class="bi bi-check2"></i> Coût de revient des produits finis à partir des matières consommées</li>
+                <li><i class="bi bi-check2"></i> Double contrôle sur les réceptions et les ventes</li>
+                <li><i class="bi bi-check2"></i> Factures numérotées, avoirs et encaissements</li>
+            </ul>
+        </div>
+
+        <div class="small position-relative" style="z-index:1;color:#85858b">© Harahara</div>
+    </section>
+
+    <!-- ===== Formulaire ===== -->
+    <section class="panneau-formulaire position-relative">
+        <button class="btn btn-outline-secondary btn-sm bascule-theme position-absolute top-0 end-0 m-3" type="button"
+                data-sans-loader title="Passer en mode sombre" aria-label="Passer en mode sombre" aria-pressed="false">
+            <i class="bi bi-moon-stars"></i><i class="bi bi-sun"></i>
+        </button>
+        <div class="formulaire">
+            <div class="d-lg-none d-flex align-items-center gap-2 mb-4">
+                <span class="d-inline-flex align-items-center justify-content-center"
+                      style="width:28px;height:28px;border-radius:8px;background:var(--tt-primaire)"><i class="bi bi-box-seam text-white"></i></span>
+                <span class="fw-semibold" style="font-size:1.0625rem">Harahara</span>
+            </div>
+            <h1 class="mb-1">Connexion</h1>
+            <p class="text-muted mb-4">Identifiant et mot de passe remis par votre administrateur</p>
+
+            <div th:if="${param.erreur}" class="alert alert-danger py-2 d-flex gap-2 align-items-center">
+                <i class="bi bi-exclamation-circle"></i> Identifiant ou mot de passe incorrect
+            </div>
+            <div th:if="${param.deconnecte}" class="alert alert-success py-2 d-flex gap-2 align-items-center">
+                <i class="bi bi-check-circle"></i> Vous êtes déconnecté
+            </div>
+
+            <!-- th:action ajoute automatiquement le jeton CSRF -->
+            <form th:action="@{/login}" method="post">
+                <div class="mb-3">
+                    <label for="username" class="form-label">Identifiant</label>
+                    <div class="input-group">
+                        <span class="input-group-text"><i class="bi bi-person"></i></span>
+                        <input type="text" id="username" name="username" class="form-control"
+                               autocomplete="username" required autofocus>
+                    </div>
+                </div>
+                <div class="mb-4">
+                    <label for="password" class="form-label">Mot de passe</label>
+                    <div class="input-group">
+                        <span class="input-group-text"><i class="bi bi-lock"></i></span>
+                        <input type="password" id="password" name="password" class="form-control"
+                               autocomplete="current-password" required>
+                        <button class="btn btn-outline-secondary" type="button" id="afficher-mdp" data-sans-loader
+                                title="Afficher le mot de passe"><i class="bi bi-eye"></i></button>
+                    </div>
+                </div>
+                <button type="submit" class="btn btn-primary w-100" style="--bs-btn-padding-y:11px" data-texte-chargement="Connexion…">Se connecter <i class="bi bi-arrow-right"></i></button>
+            </form>
+        </div>
+    </section>
+</div>
+
+<script>
+    // afficher / masquer le mot de passe
+    document.getElementById('afficher-mdp').addEventListener('click', function () {
+        const champ = document.getElementById('password');
+        const visible = champ.type === 'text';
+        champ.type = visible ? 'password' : 'text';
+        this.querySelector('i').className = visible ? 'bi bi-eye' : 'bi bi-eye-slash';
+    });
+</script>
+<script th:src="@{/js/loader.js}"></script>
+<script th:src="@{/js/theme.js}"></script>
+</body>
+</html>

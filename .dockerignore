@@ -1,0 +1,13 @@
+target/
+graphify-out/
+.git/
+.idea/
+.vscode/
+.claude/
+docs/
+deploy/
+docker-data/
+*.iml
+.env
+**/application-secret.properties
+**/application-dev.properties

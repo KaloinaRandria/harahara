@@ -1,0 +1,17 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "harahara-dev",
+      "runtimeExecutable": "./mvnw",
+      "runtimeArgs": ["-q", "spring-boot:run", "-Dspring-boot.run.profiles=dev", "-Dspring-boot.run.arguments=--server.port=8084"],
+      "port": 8084
+    },
+    {
+      "name": "harahara-uat",
+      "runtimeExecutable": "./mvnw",
+      "runtimeArgs": ["-q", "spring-boot:run", "-Dspring-boot.run.profiles=dev,uat", "-Dspring-boot.run.arguments=--server.port=8085"],
+      "port": 8085
+    }
+  ]
+}

@@ -1,0 +1,87 @@
+name: harahara-preprod
+
+services:
+  db:
+    image: postgres:16
+    container_name: harahara-preprod-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: HARAHARA_PREPROD
+      POSTGRES_USER: harahara
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD manquant dans .env}
+      POSTGRES_INITDB_ARGS: "--encoding=UTF8"
+      TZ: Indian/Antananarivo
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./docker/preprod/initdb:/docker-entrypoint-initdb.d:ro
+    ports:
+      - "127.0.0.1:5434:5432"      # accès psql / DBeaver depuis le poste uniquement
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U harahara -d HARAHARA_PREPROD"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: harahara:preprod
+    container_name: harahara-preprod-app
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy   # Flyway ne démarre qu'une fois la base prête
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      DB_URL: jdbc:postgresql://db:5432/HARAHARA_PREPROD
+      DB_USERNAME: harahara
+      DB_PASSWORD: ${POSTGRES_PASSWORD}
+      PORT: 8080
+      LOG_FILE: /app/logs/harahara.log
+      # HTTP simple en local : le cookie Secure du profil prod bloquerait la connexion
+      # depuis un autre poste. À retirer derrière un proxy HTTPS.
+      SERVER_SERVLET_SESSION_COOKIE_SECURE: "false"
+      JAVA_OPTS: "-Xms256m -Xmx768m -Duser.timezone=Indian/Antananarivo -Dfile.encoding=UTF-8"
+    ports:
+      - "8091:8080"
+    volumes:
+      - ./docker-data/logs:/app/logs
+
+  # Sauvegarde de la base chaque vendredi à 20 h (rattrapée au démarrage si elle a été manquée)
+  sauvegarde:
+    image: postgres:16               # même version que db : pg_dump doit correspondre au serveur
+    container_name: harahara-preprod-sauvegarde
+    restart: unless-stopped
+    init: true
+    depends_on:
+      db:
+        condition: service_healthy
+    command: ["bash", "/opt/sauvegarde/sauvegarder.sh", "planifier"]
+    environment:
+      PGHOST: db
+      PGDATABASE: HARAHARA_PREPROD
+      PGUSER: harahara
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      TZ: Indian/Antananarivo
+      SAUVEGARDE_JOUR: ${SAUVEGARDE_JOUR:-5}              # 1 = lundi ... 5 = vendredi
+      SAUVEGARDE_HEURE: "${SAUVEGARDE_HEURE:-20:00}"
+      SAUVEGARDE_RETENTION: ${SAUVEGARDE_RETENTION:-12}   # semaines conservées
+      SAUVEGARDE_COPIE_ACTIVE: ${SAUVEGARDE_COPIE_DIR:+oui}
+    volumes:
+      - ./docker/sauvegarde:/opt/sauvegarde:ro
+      - ./docker-data/backups:/sauvegardes
+      # Second emplacement (disque externe, NAS) : renseigner SAUVEGARDE_COPIE_DIR dans .env
+      - ${SAUVEGARDE_COPIE_DIR:-./docker-data/backups}:/copie
+    tmpfs:
+      - /var/lib/postgresql/data   # inutilisé ici : évite un volume anonyme créé par l'image
+    healthcheck:
+      test: ["CMD", "bash", "/opt/sauvegarde/sauvegarder.sh", "verifier"]
+      interval: 5m
+      timeout: 10s
+      start_period: 2m
+      retries: 2
+
+volumes:
+  pgdata:
+    name: harahara_preprod_pgdata
