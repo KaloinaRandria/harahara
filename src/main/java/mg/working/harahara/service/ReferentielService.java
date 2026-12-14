@@ -54,7 +54,8 @@ public class ReferentielService {
     public Map<Short, Long> utilisations(ListeReferentiel liste) {
         List<Object[]> lignes = switch (liste) {
             case UNITES -> uniteRepository.compterUtilisations();
-            case MODES_PAIEMENT, MOTIFS_ECART -> List.of();
+            case MODES_PAIEMENT -> modePaiementRepository.compterUtilisations();
+            case MOTIFS_ECART -> List.of();
         };
         Map<Short, Long> resultat = new HashMap<>();
         for (Object[] l : lignes) {

@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="fr"
+      xmlns:th="http://www.thymeleaf.org"
+      xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout}">
+<head>
+    <title>Stock</title>
+</head>
+<body>
+<h1 layout:fragment="titre-page" class="h5 mb-0">État du stock</h1>
+
+<main layout:fragment="content">
+    <div class="row g-3 mb-3">
+        <div class="col-sm-6 col-lg-3">
+            <div class="card border-0 shadow-sm">
+                <div class="card-body">
+                    <div class="small text-muted">Articles en stock</div>
+                    <div class="fs-4 fw-semibold" th:text="${page.totalElements}">0</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-sm-6 col-lg-4">
+            <div class="card border-0 shadow-sm">
+                <div class="card-body">
+                    <div class="small text-muted">Valeur du stock (CMUP)</div>
+                    <div class="fs-4 fw-semibold">
+                        <span th:text="${#numbers.formatDecimal(valeurTotale, 1, 'WHITESPACE', 2, 'COMMA')}">0</span>
+                        <small class="fs-6 text-muted">MGA</small>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <form th:action="@{/stock}" method="get" class="row g-2 mb-3">
+        <div class="col-12 col-md-6">
+            <div class="input-group">
+                <span class="input-group-text"><i class="bi bi-search"></i></span>
+                <input type="search" name="q" th:value="${q}" class="form-control" placeholder="Référence ou désignation">
+                <button class="btn btn-outline-secondary" type="submit">Rechercher</button>
+            </div>
+        </div>
+    </form>
+
+    <div class="card border-0 shadow-sm">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                <tr>
+                    <th>Référence</th>
+                    <th>Désignation</th>
+                    <th>Type</th>
+                    <th class="text-end">Quantité</th>
+                    <th class="text-end">CMUP (par unité de stock)</th>
+                    <th class="text-end">Valeur</th>
+                    <th>Dernier mouvement</th>
+                    <th></th>
+                </tr>
+                </thead>
+                <tbody>
+                <tr th:if="${page.empty}">
+                    <td colspan="8" class="text-center text-muted py-4">Aucun article en stock.</td>
+                </tr>
+                <tr th:each="s : ${page.content}" th:with="a=${s.article}">
+                    <td><code th:text="${a.reference}">ART</code></td>
+                    <td th:text="${a.designation}">Désignation</td>
+                    <td><span class="badge" th:classappend="'text-bg-' + ${a.type.couleur}" th:text="${a.type.libelle}">Type</span></td>
+                    <td class="text-end text-nowrap">
+                        <span class="fw-semibold" th:text="${@nombres.qte(s.quantite)}">0</span>
+                        <small class="text-muted" th:text="${a.unite.libelle}">Pièce</small>
+                        <div th:if="${a.achatParConditionnement}" class="small text-muted"
+                             th:text="'≈ ' + ${@nombres.qte(s.quantiteConditionnements)} + ' ' + ${#strings.toLowerCase(a.uniteAchat.libelle)}
+                                      + '(s) de ' + ${@nombres.qte(a.quantiteParUniteAchat)}">≈ 3 paquet(s) de 100</div>
+                    </td>
+                    <td class="text-end" th:text="${#numbers.formatDecimal(s.cmup, 1, 'WHITESPACE', 2, 'COMMA')}">0</td>
+                    <td class="text-end fw-semibold" th:text="${#numbers.formatDecimal(s.valeur, 1, 'WHITESPACE', 2, 'COMMA')}">0</td>
+                    <td class="small text-muted" th:text="${#temporals.format(s.dateMaj, 'dd/MM/yyyy HH:mm')}">date</td>
+                    <td class="text-end">
+                        <a th:href="@{/stock/articles/{id}(id=${a.id})}" class="btn btn-sm btn-outline-secondary">
+                            <i class="bi bi-clock-history"></i> Mouvements</a>
+                    </td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <nav th:replace="~{fragments/commun :: pagination(${page})}"></nav>
+</main>
+</body>
+</html>

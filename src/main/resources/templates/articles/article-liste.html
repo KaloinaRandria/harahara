@@ -52,14 +52,15 @@
                     <th>Désignation</th>
                     <th>Type</th>
                     <th>Unité de stock</th>
-                    <th>Achat</th>
+                    <th>Conditionnement</th>
+                    <th class="text-end" th:text="|Prix de vente${ht}|">Prix de vente HT</th>
                     <th>Statut</th>
                     <th class="text-end">Actions</th>
                 </tr>
                 </thead>
                 <tbody>
                 <tr th:if="${page.empty}">
-                    <td colspan="7" class="text-center text-muted py-4">Aucun article trouvé</td>
+                    <td colspan="8" class="text-center text-muted py-4">Aucun article trouvé</td>
                 </tr>
                 <tr th:each="a : ${page.content}" th:classappend="${!a.actif} ? 'text-muted'">
                     <td><code th:text="${a.reference}">ART-0001</code></td>
@@ -78,6 +79,18 @@
                         </th:block>
                         <span th:if="${!a.achatParConditionnement and a.type.achetable}" class="text-muted">À l'unité</span>
                         <span th:unless="${a.type.achetable}" class="text-muted">Fabriqué</span>
+                    </td>
+                    <td class="text-end text-nowrap small">
+                        <th:block th:if="${a.prixVenteHt != null}">
+                            <span th:text="${#numbers.formatDecimal(a.prixVenteHt, 1, 'WHITESPACE', 2, 'COMMA')}">0</span>
+                            <span class="text-muted" th:text="'/ ' + ${#strings.toLowerCase(a.unite.libelle)}">/ pièce</span>
+                            <div th:if="${a.prixConditionnementEffectif != null}" class="text-muted">
+                                <span th:text="${#numbers.formatDecimal(a.prixConditionnementEffectif, 1, 'WHITESPACE', 2, 'COMMA')}">0</span>
+                                <span th:text="'/ ' + ${#strings.toLowerCase(a.uniteAchat.libelle)}">/ paquet</span>
+                            </div>
+                        </th:block>
+                        <span th:if="${a.prixVenteHt == null and a.type.vendable}" class="text-muted">Pas de prix</span>
+                        <span th:unless="${a.type.vendable}" class="text-muted">Non vendu</span>
                     </td>
                     <td><span th:replace="~{fragments/commun :: badgeStatut(${a.actif})}"></span></td>
                     <td class="text-end text-nowrap">

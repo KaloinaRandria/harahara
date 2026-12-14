@@ -8,12 +8,16 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 
-/** Genere les numeros de documents : CA-2026-0001 (commande d'achat), ART-0001 (article), etc. */
+/** Genere les numeros de documents : CA-2026-0001 (commande d'achat), FV-2026-0001 (facture), ART-0001 (article), etc. */
 @Service
 @RequiredArgsConstructor
 public class NumerotationService {
 
     public static final String COMMANDE_ACHAT = "CA";
+    /** Facture de vente, attribuee a la validation uniquement. */
+    public static final String FACTURE = "FV";
+    /** Avoir sur facture (AV-2026-0001). */
+    public static final String AVOIR = "AV";
     /** Articles du catalogue : compteur unique, sans annee (ART-0001). */
     public static final String ARTICLE = "ART";
     /** Valeur de la colonne annee pour les compteurs non annuels. */

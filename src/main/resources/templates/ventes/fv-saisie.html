@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="fr"
+      xmlns:th="http://www.thymeleaf.org"
+      xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout}">
+<head>
+    <title th:text="${vente == null} ? 'Nouvelle vente' : 'Modifier ' + ${vente.libelle}">Vente</title>
+</head>
+<body>
+<h1 layout:fragment="titre-page" class="h5 mb-0"
+    th:text="${vente == null} ? 'Nouvelle vente' : 'Modifier le ' + ${#strings.toLowerCase(vente.libelle)}">Vente</h1>
+
+<main layout:fragment="content">
+<form th:action="@{/ventes/enregistrer}" th:object="${form}" method="post" novalidate id="form-vente"
+      th:attr="data-tva=${parametre.tauxTva}, data-remise-max=${parametre.remiseMaxVendeur}">
+    <input type="hidden" th:field="*{id}">
+    <input type="hidden" th:field="*{version}">
+
+    <div th:if="${#fields.hasGlobalErrors()}" class="alert alert-danger">
+        <p th:each="e : ${#fields.globalErrors()}" th:text="${e}" class="mb-0">Erreur</p>
+    </div>
+    <div th:if="${vente != null and vente.commentaireControle != null}" class="alert alert-danger">
+        <strong><i class="bi bi-x-octagon"></i> Refusée par <span th:text="${vente.controleur?.nomComplet}">X</span> :</strong>
+        <span th:text="${vente.commentaireControle}">motif</span>
+    </div>
+
+    <!-- ===== Client ===== -->
+    <div class="card border-0 shadow-sm mb-3">
+        <div class="card-body">
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <label for="clientId" class="form-label">Client <span class="text-danger">*</span></label>
+                    <select th:field="*{clientId}" class="form-select" data-recherche="Rechercher un client (nom, téléphone, NIF)"
+                            th:classappend="${#fields.hasErrors('clientId')} ? 'is-invalid'">
+                        <option th:each="c : ${clients}" th:value="${c.id}"
+                                th:attr="data-detail=${c.type.libelle} + (${c.telephone} != null ? ' · ' + ${c.telephone} : '') + (${c.nif} != null ? ' · NIF ' + ${c.nif} : '')"
+                                th:text="${c.nom} + (${c.comptoir} ? ' (vente anonyme)' : '') + (${c.actif} ? '' : ' — désactivé')">Client</option>
+                    </select>
+                    <div class="invalid-feedback" th:errors="*{clientId}">Erreur</div>
+                </div>
+                <div class="col-md-6">
+                    <label for="observations" class="form-label">Observations</label>
+                    <input type="text" th:field="*{observations}" class="form-control"
+                           placeholder="Bon de commande client, conditions…"
+                           th:classappend="${#fields.hasErrors('observations')} ? 'is-invalid'">
+                    <div class="invalid-feedback" th:errors="*{observations}">Erreur</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===== Lignes ===== -->
+    <div class="card border-0 shadow-sm mb-3">
+        <div class="card-body">
+            <div class="d-flex justify-content-between align-items-center mb-1">
+                <h2 class="h6 mb-0">Articles</h2>
+                <button type="button" class="btn btn-sm btn-outline-primary" id="ajouter-ligne">
+                    <i class="bi bi-plus-lg"></i> Ajouter un article</button>
+            </div>
+            <p class="small text-muted mb-3">
+                Un article conditionné se vend à la pièce <strong>ou</strong> au paquet, au choix, ligne par ligne
+                (un paquet se vend entier). Laissez le prix négocié vide pour vendre au prix catalogue.
+                Remise autorisée sans contrôle : jusqu'à
+                <strong th:text="${@nombres.qte(parametre.remiseMaxVendeur)} + ' %'">10 %</strong> ;
+                au-delà, la vente sera contrôlée par un CHECKER avant facturation.
+            </p>
+
+            <div th:if="${#fields.hasErrors('lignes')}" class="alert alert-danger py-2" th:errors="*{lignes}">Erreur</div>
+
+            <div class="table-responsive">
+                <table class="table align-middle mb-0" id="table-lignes">
+                    <thead class="table-light">
+                    <tr>
+                        <th style="min-width:240px">Article</th>
+                        <th style="width:170px;min-width:150px">Unité vendue</th>
+                        <th class="text-end" style="width:110px">Stock</th>
+                        <th class="text-end" style="width:130px" th:text="|Prix catalogue${ht}|">Prix catalogue HT</th>
+                        <th class="text-end" style="width:140px;min-width:120px" th:text="|Prix négocié${ht}|">Prix négocié HT</th>
+                        <th class="text-end" style="width:130px;min-width:110px">Quantité</th>
+                        <th class="text-end" style="width:80px">Remise</th>
+                        <th class="text-end" style="width:130px" th:text="|Montant${ht}|">Montant HT</th>
+                        <th style="width:50px"></th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    <tr th:each="l, it : *{lignes}" class="ligne">
+                        <td>
+                            <select th:field="*{lignes[__${it.index}__].articleId}" class="form-select form-select-sm champ-article" data-recherche="Référence ou désignation"
+                                    th:classappend="${#fields.hasErrors('lignes[__${it.index}__].articleId')} ? 'is-invalid'">
+                                <option value="">— Choisir —</option>
+                                <option th:each="a : ${articles}" th:value="${a.id}"
+                                        th:with="stockAffiche=${stocks[a.id] != null} ? ${@nombres.qte(stocks[a.id])} : '0',
+                                                 contenanceAffiche=${a.achatParConditionnement} ? ${@nombres.qte(a.quantiteParUniteAchat)} : '',
+                                                 uniteStock=${#strings.toLowerCase(a.unite.libelle)}"
+                                        th:data-prix="${a.prixVenteHt}"
+                                        th:data-prix-paquet="${a.prixConditionnementEffectif}"
+                                        th:data-contenance="${a.achatParConditionnement} ? ${a.quantiteParUniteAchat} : null"
+                                        th:data-unite="${a.unite.libelle}"
+                                        th:data-unite-paquet="${a.achatParConditionnement} ? ${a.uniteAchat.libelle} : null"
+                                        th:data-stock="${stocks[a.id]}"
+                                        th:data-detail="'Stock ' + ${stockAffiche} + ' ' + ${uniteStock} + ' · ' + ${#numbers.formatDecimal(a.prixVenteHt, 1, 'WHITESPACE', 2, 'COMMA')} + ' MGA / ' + ${uniteStock} + (${a.achatParConditionnement} ? ' · ' + ${#strings.toLowerCase(a.uniteAchat.libelle)} + ' de ' + ${contenanceAffiche} : '')"
+                                        th:text="${a.reference} + ' — ' + ${a.designation}">Article</option>
+                            </select>
+                            <div class="invalid-feedback" th:errors="*{lignes[__${it.index}__].articleId}">Erreur</div>
+                        </td>
+                        <td>
+                            <select th:field="*{lignes[__${it.index}__].conditionnement}" class="form-select form-select-sm champ-unite"
+                                    th:classappend="${#fields.hasErrors('lignes[__${it.index}__].conditionnement')} ? 'is-invalid'">
+                                <option value="false">Unité</option>
+                                <option value="true">Conditionnement</option>
+                            </select>
+                            <div class="invalid-feedback" th:errors="*{lignes[__${it.index}__].conditionnement}">Erreur</div>
+                        </td>
+                        <td class="text-end small stock">—</td>
+                        <td class="text-end prix">—</td>
+                        <td>
+                            <input type="number" step="0.01" min="0" th:field="*{lignes[__${it.index}__].prixNegocie}"
+                                   class="form-control form-control-sm text-end champ-prix-negocie" placeholder="Catalogue"
+                                   th:classappend="${#fields.hasErrors('lignes[__${it.index}__].prixNegocie')} ? 'is-invalid'">
+                            <div class="invalid-feedback" th:errors="*{lignes[__${it.index}__].prixNegocie}">Erreur</div>
+                        </td>
+                        <td>
+                            <input type="number" step="0.001" min="0" th:field="*{lignes[__${it.index}__].quantite}"
+                                   class="form-control form-control-sm text-end champ-quantite"
+                                   th:classappend="${#fields.hasErrors('lignes[__${it.index}__].quantite')} ? 'is-invalid'">
+                            <div class="invalid-feedback" th:errors="*{lignes[__${it.index}__].quantite}">Erreur</div>
+                            <div class="form-text text-end conversion-ligne"></div>
+                        </td>
+                        <td class="text-end small text-nowrap remise">—</td>
+                        <td class="text-end text-nowrap montant">0,00</td>
+                        <td class="text-end">
+                            <button type="button" class="btn btn-sm btn-outline-danger supprimer-ligne" title="Retirer">
+                                <i class="bi bi-trash"></i></button>
+                        </td>
+                    </tr>
+                    </tbody>
+                    <tfoot>
+                    <!-- TVA 0 % : lignes HT et TVA masquees (gardees pour fv-saisie.js), seul le total reste -->
+                    <tr th:classappend="${tvaApplicable} ? '' : 'd-none'"><td colspan="7" class="text-end">Total HT</td>
+                        <td class="text-end text-nowrap"><span id="total-ht">0</span> MGA</td><td></td></tr>
+                    <tr class="text-muted" th:classappend="${tvaApplicable} ? '' : 'd-none'"><td colspan="7" class="text-end">TVA <span th:text="${@nombres.qte(parametre.tauxTva)}">20</span> %</td>
+                        <td class="text-end text-nowrap"><span id="total-tva">0</span> MGA</td><td></td></tr>
+                    <tr class="fw-semibold fs-6"><td colspan="7" class="text-end" th:text="|Total${ttc}|">Total TTC</td>
+                        <td class="text-end text-nowrap"><span id="total-ttc">0</span> MGA</td><td></td></tr>
+                    </tfoot>
+                </table>
+            </div>
+            <div class="alert alert-warning py-2 small mt-3 d-none" id="alerte-controle">
+                <i class="bi bi-shield-exclamation"></i>
+                Une remise dépasse le plafond : la vente devra être approuvée par un CHECKER.
+            </div>
+            <div class="alert alert-danger py-2 small mt-2 d-none" id="alerte-stock">
+                <i class="bi bi-box-seam"></i>
+                Une quantité dépasse le stock disponible (pièces et paquets cumulés) : la vente ne pourra pas être validée.
+            </div>
+        </div>
+    </div>
+
+    <div class="d-flex flex-wrap align-items-center gap-2">
+        <button type="submit" class="btn btn-primary"><i class="bi bi-check-lg"></i> Enregistrer le brouillon</button>
+        <a th:href="${vente == null} ? @{/ventes} : @{/ventes/{id}(id=${vente.id})}" class="btn btn-outline-secondary">Annuler</a>
+        <span class="small text-muted ms-2"><i class="bi bi-info-circle"></i>
+            Le stock et la facture ne changent qu'au clic sur « Valider la vente ».</span>
+    </div>
+</form>
+
+
+<!-- Modele de ligne vide, clone par le bouton « Ajouter un article » -->
+<template id="modele-ligne">
+    <tr class="ligne">
+        <td>
+            <select data-champ="articleId" class="form-select form-select-sm champ-article" data-recherche="Référence ou désignation">
+                <option value="">— Choisir —</option>
+                <option th:each="a : ${articles}" th:value="${a.id}"
+                                        th:with="stockAffiche=${stocks[a.id] != null} ? ${@nombres.qte(stocks[a.id])} : '0',
+                                                 contenanceAffiche=${a.achatParConditionnement} ? ${@nombres.qte(a.quantiteParUniteAchat)} : '',
+                                                 uniteStock=${#strings.toLowerCase(a.unite.libelle)}"
+                                        th:data-prix="${a.prixVenteHt}"
+                                        th:data-prix-paquet="${a.prixConditionnementEffectif}"
+                                        th:data-contenance="${a.achatParConditionnement} ? ${a.quantiteParUniteAchat} : null"
+                                        th:data-unite="${a.unite.libelle}"
+                                        th:data-unite-paquet="${a.achatParConditionnement} ? ${a.uniteAchat.libelle} : null"
+                                        th:data-stock="${stocks[a.id]}"
+                                        th:data-detail="'Stock ' + ${stockAffiche} + ' ' + ${uniteStock} + ' · ' + ${#numbers.formatDecimal(a.prixVenteHt, 1, 'WHITESPACE', 2, 'COMMA')} + ' MGA / ' + ${uniteStock} + (${a.achatParConditionnement} ? ' · ' + ${#strings.toLowerCase(a.uniteAchat.libelle)} + ' de ' + ${contenanceAffiche} : '')"
+                                        th:text="${a.reference} + ' — ' + ${a.designation}">Article</option>
+            </select>
+        </td>
+        <td>
+            <select data-champ="conditionnement" class="form-select form-select-sm champ-unite">
+                <option value="false">Unité</option>
+                <option value="true">Conditionnement</option>
+            </select>
+        </td>
+        <td class="text-end small stock">—</td>
+        <td class="text-end prix">—</td>
+        <td><input type="number" step="0.01" min="0" data-champ="prixNegocie" class="form-control form-control-sm text-end champ-prix-negocie" placeholder="Catalogue"></td>
+        <td>
+            <input type="number" step="0.001" min="0" data-champ="quantite" class="form-control form-control-sm text-end champ-quantite">
+            <div class="form-text text-end conversion-ligne"></div>
+        </td>
+        <td class="text-end small text-nowrap remise">—</td>
+        <td class="text-end text-nowrap montant">0,00</td>
+        <td class="text-end">
+            <button type="button" class="btn btn-sm btn-outline-danger supprimer-ligne" title="Retirer"><i class="bi bi-trash"></i></button>
+        </td>
+    </tr>
+</template>
+
+<script th:src="@{/js/fv-saisie.js}"></script>
+</main>
+</body>
+</html>
