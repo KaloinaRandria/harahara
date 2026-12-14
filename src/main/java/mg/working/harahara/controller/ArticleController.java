@@ -11,6 +11,7 @@ import mg.working.harahara.service.Nombres;
 import mg.working.harahara.service.ReferentielService;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
+import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.validation.BindingResult;
@@ -67,19 +68,30 @@ public class ArticleController {
         }
         // affichage 100 et non 100.000 (objet detache : rien n'est enregistre ici)
         article.setQuantiteParUniteAchat(Nombres.sansZeros(article.getQuantiteParUniteAchat()));
+        article.setPrixVenteHt(Nombres.sansZeros(article.getPrixVenteHt()));
+        article.setPrixVenteConditionnementHt(Nombres.sansZeros(article.getPrixVenteConditionnementHt()));
         return formulaire(article, model);
     }
 
     @PostMapping("/enregistrer")
     public String enregistrer(@Valid @ModelAttribute("article") Article article,
                               BindingResult erreurs,
+                              Authentication authentification,
                               Model model,
                               RedirectAttributes redirect) {
+        if (!peutFixerPrix(authentification)) {
+            // champs de prix desactives pour un non-ADMIN : on garde (et reaffiche) les prix actuels
+            Article existant = article.getId() == null ? null : articleService.trouver(article.getId());
+            article.setPrixVenteHt(existant == null ? null : Nombres.sansZeros(existant.getPrixVenteHt()));
+            article.setPrixVenteConditionnementHt(existant == null ? null
+                    : Nombres.sansZeros(existant.getPrixVenteConditionnementHt()));
+        }
         if (erreurs.hasErrors()) {
             return listesSaisie(article, model);
         }
         try {
-            Article enregistre = articleService.enregistrer(article);
+            Article enregistre = articleService.enregistrer(article, authentification.getName(),
+                    peutFixerPrix(authentification));
             redirect.addFlashAttribute("succes", "Article " + enregistre.getReference() + " enregistré.");
             return "redirect:/articles";
         } catch (RegleMetierException e) {
@@ -100,6 +112,11 @@ public class ArticleController {
         return "redirect:/articles?statut=tous";
     }
 
+    /** Seul l'ADMIN fixe les prix de vente ; les autres voient les prix sans pouvoir les changer. */
+    private static boolean peutFixerPrix(Authentication authentification) {
+        return authentification.getAuthorities().stream().anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()));
+    }
+
     private String formulaire(Article article, Model model) {
         model.addAttribute("article", article);
         return listesSaisie(article, model);
@@ -117,6 +134,8 @@ public class ArticleController {
             article.setUniteAchat(new Unite());
         }
         model.addAttribute("unites", unites);
+        model.addAttribute("historiquePrix", existant == null ? List.of() : articleService.historiquePrix(existant.getId()));
+
         model.addAttribute("types", TypeArticle.values());
         return "articles/article-saisie";
     }

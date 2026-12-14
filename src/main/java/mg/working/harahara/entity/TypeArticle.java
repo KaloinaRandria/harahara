@@ -45,4 +45,9 @@ public enum TypeArticle implements ValeurSysteme {
     public boolean isAchetable() {
         return this != PRODUIT_FINI;
     }
+
+    /** Peut figurer sur une facture : produit fini et negoce ; une matiere premiere part en fabrication. */
+    public boolean isVendable() {
+        return this != MATIERE_PREMIERE;
+    }
 }

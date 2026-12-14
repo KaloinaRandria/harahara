@@ -50,6 +50,25 @@
                 </div>
             </div>
         </div>
+        <div class="col-lg-6" sec:authorize="hasAnyRole('ADMIN','VENDEUR','GESTIONNAIRE_STOCK')">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-body p-4">
+                    <h3 class="h6 mb-3"><i class="bi bi-receipt text-primary"></i> Ventes et stock</h3>
+                    <div class="d-flex flex-wrap gap-2">
+                        <a sec:authorize="hasAnyRole('ADMIN','VENDEUR')" th:href="@{/ventes/nouvelle}"
+                           class="btn btn-primary"><i class="bi bi-plus-lg"></i> Nouvelle vente</a>
+                        <a sec:authorize="hasAnyRole('ADMIN','VENDEUR')" th:href="@{/ventes}"
+                           class="btn btn-outline-secondary"><i class="bi bi-receipt"></i> Ventes
+                            <span th:if="${ventesAValider > 0}" class="badge text-bg-warning ms-1"
+                                  th:text="${ventesAValider} + ' à contrôler'">1</span></a>
+                        <a sec:authorize="hasAnyRole('ADMIN','VENDEUR')" th:href="@{/clients}"
+                           class="btn btn-outline-secondary"><i class="bi bi-person-lines-fill"></i> Clients</a>
+                        <a sec:authorize="hasAnyRole('ADMIN','GESTIONNAIRE_STOCK')" th:href="@{/stock}"
+                           class="btn btn-outline-secondary"><i class="bi bi-box-seam"></i> Stock</a>
+                    </div>
+                </div>
+            </div>
+        </div>
         <div class="col-lg-6" sec:authorize="hasRole('ADMIN')">
             <div class="card border-0 shadow-sm h-100">
                 <div class="card-body p-4">

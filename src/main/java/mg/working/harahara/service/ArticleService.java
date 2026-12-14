@@ -2,11 +2,13 @@ package mg.working.harahara.service;
 
 import lombok.RequiredArgsConstructor;
 import mg.working.harahara.entity.Article;
+import mg.working.harahara.entity.HistoriquePrixVente;
 import mg.working.harahara.entity.TypeArticle;
 import mg.working.harahara.entity.Unite;
 import mg.working.harahara.exception.ElementIntrouvableException;
 import mg.working.harahara.exception.RegleMetierException;
 import mg.working.harahara.repository.ArticleRepository;
+import mg.working.harahara.repository.HistoriquePrixVenteRepository;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -15,6 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Objects;
 
 @Service
 @RequiredArgsConstructor
@@ -24,6 +27,9 @@ public class ArticleService {
     private final ArticleRepository articleRepository;
     private final NumerotationService numerotationService;
     private final ReferentielService referentielService;
+    private final HistoriquePrixVenteRepository historiquePrixRepository;
+    private final UtilisateurConnecteService utilisateurConnecte;
+    private final StockService stockService;
 
     /**
      * @param type  null = tous les types
@@ -44,12 +50,20 @@ public class ArticleService {
                 Arrays.stream(TypeArticle.values()).filter(TypeArticle::isAchetable).toList());
     }
 
+    /** Historique des prix de vente, le plus recent en premier. */
+    public List<HistoriquePrixVente> historiquePrix(Long articleId) {
+        return historiquePrixRepository.findByArticleIdOrderByDateChangementDescIdDesc(articleId);
+    }
+
     /**
      * Cree l'article (id null) ou met a jour ses champs modifiables.
      * La reference est generee a la creation et ne change plus ensuite.
+     *
+     * @param peutFixerPrix l'utilisateur peut changer les prix de vente (ADMIN) ; sinon les prix
+     *                      saisis sont ignores et ceux de l'article conserves
      */
     @Transactional
-    public Article enregistrer(Article saisie) {
+    public Article enregistrer(Article saisie, String username, boolean peutFixerPrix) {
         Article article;
         if (saisie.getId() == null) {
             article = new Article();
@@ -63,7 +77,81 @@ public class ArticleService {
         article.setUnite(referentielService.choisirUnite(uniteId, article.getUnite()));
         appliquerConditionnement(saisie, article);
         article.setDescription(vide(saisie.getDescription()));
-        return articleRepository.save(article);
+
+        BigDecimal ancienPrix = article.getPrixVenteHt();
+        BigDecimal ancienPrixPaquet = article.getPrixVenteConditionnementHt();
+        if (peutFixerPrix) {
+            appliquerPrix(saisie, article);
+        } else {
+            // type devenu non vendable, ou conditionnement retire : ces prix n'ont plus de sens
+            if (!article.getType().isVendable()) {
+                article.setPrixVenteHt(null);
+                article.setPrixVenteConditionnementHt(null);
+            }
+            if (!article.isAchatParConditionnement()) {
+                article.setPrixVenteConditionnementHt(null);
+            }
+        }
+        Article enregistre = articleRepository.save(article);
+        tracerPrix(enregistre, ancienPrix, ancienPrixPaquet, saisie.getMotifPrix(), username);
+        return enregistre;
+    }
+
+    /**
+     * Prix de vente : seulement pour un article vendable (produit fini, negoce) ; le prix
+     * du conditionnement exige un conditionnement et un prix a l'unite.
+     */
+    private void appliquerPrix(Article saisie, Article article) {
+        BigDecimal prix = saisie.getPrixVenteHt();
+        BigDecimal prixPaquet = article.isAchatParConditionnement() ? saisie.getPrixVenteConditionnementHt() : null;
+        if ((prix != null || prixPaquet != null) && !article.getType().isVendable()) {
+            throw new RegleMetierException("prixVenteHt", "Une " + article.getType().getLibelle().toLowerCase()
+                    + " ne se vend pas : laissez les prix de vente vides");
+        }
+        if (prixPaquet != null && prix == null) {
+            throw new RegleMetierException("prixVenteHt", "Indiquez aussi le prix à l'unité");
+        }
+        article.setPrixVenteHt(prix);
+        article.setPrixVenteConditionnementHt(prixPaquet);
+    }
+
+    /** Une ligne d'historique par prix modifie (unite de stock, conditionnement), avec le CMUP du moment. */
+    private void tracerPrix(Article article, BigDecimal ancienPrix, BigDecimal ancienPrixPaquet,
+                            String motif, String username) {
+        boolean prixChange = !memeMontant(ancienPrix, article.getPrixVenteHt());
+        boolean paquetChange = !memeMontant(ancienPrixPaquet, article.getPrixVenteConditionnementHt());
+        if (!prixChange && !paquetChange) {
+            return;
+        }
+        var utilisateur = utilisateurConnecte.trouver(username);
+        BigDecimal cmup = stockService.trouverParArticle(article.getId()).map(s -> s.getCmup()).orElse(null);
+        if (prixChange) {
+            historiquePrixRepository.save(historique(article, article.getUnite(), ancienPrix,
+                    article.getPrixVenteHt(), cmup, motif, utilisateur));
+        }
+        if (paquetChange) {
+            Unite unitePaquet = article.getUniteAchat() != null ? article.getUniteAchat() : article.getUnite();
+            historiquePrixRepository.save(historique(article, unitePaquet, ancienPrixPaquet,
+                    article.getPrixVenteConditionnementHt(), cmup, motif, utilisateur));
+        }
+    }
+
+    private static HistoriquePrixVente historique(Article article, Unite unite, BigDecimal ancien, BigDecimal nouveau,
+                                                  BigDecimal cmup, String motif,
+                                                  mg.working.harahara.entity.Utilisateur utilisateur) {
+        HistoriquePrixVente h = new HistoriquePrixVente();
+        h.setArticle(article);
+        h.setUnite(unite);
+        h.setAncienPrix(ancien);
+        h.setNouveauPrix(nouveau);
+        h.setCmup(cmup);
+        h.setMotif(vide(motif));
+        h.setUtilisateur(utilisateur);
+        return h;
+    }
+
+    private static boolean memeMontant(BigDecimal a, BigDecimal b) {
+        return a == null || b == null ? Objects.equals(a, b) : a.compareTo(b) == 0;
     }
 
     /**
