@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="fr"
+      xmlns:th="http://www.thymeleaf.org"
+      xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      xmlns:sec="http://www.thymeleaf.org/extras/spring-security"
+      layout:decorate="~{layout}">
+<head>
+    <title th:text="${ordre.numero}">Ordre</title>
+</head>
+<body>
+<h1 layout:fragment="titre-page" class="h5 mb-0">
+    <a th:href="@{/fabrication/ordres}" class="text-decoration-none text-muted">Ordres de fabrication</a>
+    <i class="bi bi-chevron-right small text-muted"></i>
+    <span th:text="${ordre.numero}">OF-2026-0001</span>
+</h1>
+
+<main layout:fragment="content"
+      th:with="o=${ordre}, s=${ordre.statut.name()},
+               auteur=${#strings.equalsIgnoreCase(#authentication.name, ordre.creePar.username)},
+               auteurCloture=${ordre.clotureSaisiePar != null and #strings.equalsIgnoreCase(#authentication.name, ordre.clotureSaisiePar.username)},
+               sienne=${(s == 'REMISE_A_VALIDER' and auteur) or (s == 'CLOTURE_A_VALIDER' and auteurCloture)}">
+    <div th:replace="~{fragments/commun :: alertes}"></div>
+
+    <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
+        <div>
+            <h2 class="h4 mb-1">
+                <span th:text="${o.numero}">OF</span>
+                <span class="badge fs-6 align-middle" th:classappend="'text-bg-' + ${o.statut.couleur}" th:text="${o.statut.libelle}">Statut</span>
+            </h2>
+            <div class="text-muted small">
+                <span th:text="${@nombres.qte(o.quantitePrevue)}">10</span> × <span th:text="${o.article.designation}">Bêche</span>
+                — <span th:text="${o.ouvrier.nom}">Ouvrier</span>
+            </div>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            <!-- Auteur : corriger, envoyer, annuler tant que les matieres ne sont pas sorties -->
+            <th:block th:if="${o.statut.avantRemise and auteur}" sec:authorize="hasAnyRole('ADMIN','MAKER')">
+                <form th:action="@{/fabrication/ordres/{id}/annuler(id=${o.id})}" method="post"
+                      data-confirmation-titre="Annuler l'ordre"
+                      data-confirmation="L'ordre sera annulé définitivement. Le stock n'a pas encore été touché."
+                      data-confirmation-bouton="Annuler l'ordre" data-confirmation-style="danger">
+                    <button type="submit" class="btn btn-outline-danger"><i class="bi bi-x-circle"></i> Annuler l'ordre</button>
+                </form>
+                <a th:href="@{/fabrication/ordres/{id}/modifier(id=${o.id})}" class="btn btn-outline-primary">
+                    <i class="bi bi-pencil"></i> Modifier</a>
+                <form th:if="${s == 'BROUILLON'}" th:action="@{/fabrication/ordres/{id}/envoyer(id=${o.id})}" method="post">
+                    <button type="submit" class="btn btn-primary"><i class="bi bi-send"></i> Envoyer en contrôle</button>
+                </form>
+            </th:block>
+            <!-- Retour de l'ouvrier -->
+            <th:block th:if="${s == 'EN_COURS' or (s == 'CLOTURE_A_VALIDER' and auteurCloture)}" sec:authorize="hasAnyRole('ADMIN','MAKER')">
+                <a th:href="@{/fabrication/ordres/{id}/cloture(id=${o.id})}" class="btn"
+                   th:classappend="${s == 'EN_COURS'} ? 'btn-primary' : 'btn-outline-primary'">
+                    <i class="bi bi-box-arrow-in-down"></i>
+                    <span th:text="${s == 'EN_COURS'} ? 'Saisir le retour de l\'ouvrier' : 'Corriger le retour'">Retour</span></a>
+            </th:block>
+            <!-- Controleur (autre personne) -->
+            <th:block th:if="${o.statut.AValider and !sienne}" sec:authorize="hasAnyRole('ADMIN','CHECKER')">
+                <button type="button" class="btn btn-outline-danger" data-bs-toggle="modal" data-bs-target="#modal-refus">
+                    <i class="bi bi-x-circle"></i> Refuser</button>
+                <form th:action="@{/fabrication/ordres/{id}/valider(id=${o.id})}" method="post"
+                      th:attr="data-confirmation-titre=${s == 'REMISE_A_VALIDER'} ? 'Valider la remise des matières' : 'Valider la clôture',
+                               data-confirmation=${s == 'REMISE_A_VALIDER'} ? 'Les matières vont sortir du stock. Cette opération est définitive.' : 'Les produits finis et les matières rendues vont entrer en stock. Cette opération est définitive.'"
+                      data-confirmation-bouton="Valider" data-confirmation-style="success">
+                    <input type="hidden" name="version" th:value="${o.version}">
+                    <button type="submit" class="btn btn-success"><i class="bi bi-check2-circle"></i>
+                        <span th:text="${s == 'REMISE_A_VALIDER'} ? 'Valider la remise' : 'Valider la clôture'">Valider</span></button>
+                </form>
+            </th:block>
+        </div>
+    </div>
+
+    <div th:if="${sienne}" class="alert alert-warning">
+        <i class="bi bi-hourglass-split"></i> Vous avez fait cette saisie : elle doit être validée par <strong>une autre personne</strong>.
+    </div>
+    <div th:if="${o.motifRefus != null}" class="alert alert-danger">
+        <strong><i class="bi bi-x-octagon"></i> Refusé par <span th:text="${o.refusePar?.nomComplet}">contrôleur</span> :</strong>
+        <span th:text="${o.motifRefus}">motif</span>
+    </div>
+    <div th:if="${o.retourSaisi and o.quantiteBonne.signum() == 0 and o.coutTotal.signum() > 0}" class="alert alert-danger">
+        <i class="bi bi-exclamation-triangle"></i> Aucune pièce bonne : la perte est de
+        <strong th:text="${#numbers.formatDecimal(o.coutTotal, 1, 'WHITESPACE', 2, 'COMMA')} + ' MGA'">0 MGA</strong>.
+    </div>
+
+    <div class="row g-3 mb-3">
+        <div class="col-md-6">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-body small">
+                    <h3 class="h6">Production</h3>
+                    <dl class="row mb-0">
+                        <dt class="col-5 fw-normal text-muted">Date</dt>
+                        <dd class="col-7 mb-1"><span th:text="${#temporals.format(o.dateOrdre, 'dd/MM/yyyy')}">date</span></dd>
+                        <dt class="col-5 fw-normal text-muted">Quantité prévue</dt>
+                        <dd class="col-7 mb-1"><span th:text="${@nombres.qte(o.quantitePrevue)}">10</span></dd>
+                    </dl>
+                    <dl class="row mb-0" th:if="${o.retourSaisi}">
+                        <dt class="col-5 fw-normal text-muted">Bonne / ratée</dt>
+                        <dd class="col-7 mb-1"><span class="fw-semibold" th:text="${@nombres.qte(o.quantiteBonne)}">10</span> /
+                            <span th:classappend="${o.quantiteRatee.signum() > 0} ? 'text-danger fw-semibold'" th:text="${@nombres.qte(o.quantiteRatee)}">0</span></dd>
+                        <dt class="col-5 fw-normal text-muted">Matières consommées</dt>
+                        <dd class="col-7 mb-1"><span th:text="${#numbers.formatDecimal(o.valeurConsommee, 1, 'WHITESPACE', 2, 'COMMA')} + ' MGA'">0</span></dd>
+                        <dt class="col-5 fw-normal text-muted">Main d'œuvre</dt>
+                        <dd class="col-7 mb-1"><span th:text="${#numbers.formatDecimal(o.mainOeuvre, 1, 'WHITESPACE', 2, 'COMMA')} + ' MGA'">0</span></dd>
+                        <dt class="col-5 fw-normal text-muted">Coût de revient</dt>
+                        <dd class="col-7 mb-1"><span class="fw-semibold" th:with="c=${o.calculerCoutRevient()}" th:text="${c == null} ? '—' : ${#numbers.formatDecimal(c, 1, 'WHITESPACE', 2, 'COMMA')} + ' MGA / ' + ${#strings.toLowerCase(o.article.unite.libelle)}">0</span></dd>
+                    </dl>
+                    <p class="mt-2 mb-0" th:if="${o.observations}"><i class="bi bi-chat-left-text text-muted"></i> <span th:text="${o.observations}">obs</span></p>
+                    <p class="mt-2 mb-0" th:if="${o.observationsCloture}"><i class="bi bi-chat-left-text text-muted"></i> Retour : <span th:text="${o.observationsCloture}">obs</span></p>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-6">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-body small">
+                    <h3 class="h6">Suivi</h3>
+                    <dl class="row mb-0">
+                        <dt class="col-5 fw-normal text-muted">Créé par</dt>
+                        <dd class="col-7 mb-1"><th:block th:if="${o.creePar != null}"><span th:text="${o.creePar.nomComplet}">X</span>,
+                            <span th:text="${#temporals.format(o.dateCreation, 'dd/MM/yyyy HH:mm')}">date</span></th:block>
+                            <span th:if="${o.creePar == null}" class="text-muted">—</span></dd>
+                        <dt class="col-5 fw-normal text-muted">Remise validée par</dt>
+                        <dd class="col-7 mb-1"><th:block th:if="${o.remiseValideePar != null}"><span th:text="${o.remiseValideePar.nomComplet}">X</span>,
+                            <span th:text="${#temporals.format(o.dateRemise, 'dd/MM/yyyy HH:mm')}">date</span></th:block>
+                            <span th:if="${o.remiseValideePar == null}" class="text-muted">—</span></dd>
+                        <dt class="col-5 fw-normal text-muted">Retour saisi par</dt>
+                        <dd class="col-7 mb-1"><th:block th:if="${o.clotureSaisiePar != null}"><span th:text="${o.clotureSaisiePar.nomComplet}">X</span>,
+                            <span th:text="${#temporals.format(o.dateSaisieCloture, 'dd/MM/yyyy HH:mm')}">date</span></th:block>
+                            <span th:if="${o.clotureSaisiePar == null}" class="text-muted">—</span></dd>
+                        <dt class="col-5 fw-normal text-muted">Clôture validée par</dt>
+                        <dd class="col-7 mb-1"><th:block th:if="${o.clotureValideePar != null}"><span th:text="${o.clotureValideePar.nomComplet}">X</span>,
+                            <span th:text="${#temporals.format(o.dateCloture, 'dd/MM/yyyy HH:mm')}">date</span></th:block>
+                            <span th:if="${o.clotureValideePar == null}" class="text-muted">—</span></dd>
+                    </dl>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card border-0 shadow-sm">
+        <div class="table-responsive">
+            <table class="table align-middle mb-0">
+                <thead class="table-light">
+                <tr>
+                    <th style="min-width:200px">Matière</th>
+                    <th class="text-end" th:text="${o.retourSaisi} ? 'Recette' : 'Besoin'">Besoin</th>
+                    <th class="text-end" th:text="${o.statut.avantRemise} ? 'À remettre' : 'Remis'">Remis</th>
+                    <th class="text-end" th:if="${o.statut.avantRemise}">En stock</th>
+                    <th:block th:if="${o.retourSaisi}">
+                        <th class="text-end">Rendu</th>
+                        <th class="text-end">Consommé</th>
+                        <th class="text-end">Écart</th>
+                    </th:block>
+                    <th:block th:unless="${o.statut.avantRemise or s == 'ANNULE'}">
+                        <th class="text-end">CMUP à la sortie</th>
+                        <th class="text-end">Valeur</th>
+                    </th:block>
+                    <th th:if="${o.retourSaisi}">Motif de l'écart</th>
+                </tr>
+                </thead>
+                <tbody>
+                <tr th:each="l : ${o.lignes}" th:with="dispo=${disponibles.get(l.article.id)}, manque=${o.statut.avantRemise and dispo.compareTo(l.quantiteRemise) < 0}">
+                    <td><code th:text="${l.article.reference}">ART</code> <span th:text="${l.article.designation}">Lame</span>
+                        <small class="text-muted" th:text="'(' + ${l.article.unite.libelle} + ')'">(kg)</small></td>
+                    <td class="text-end text-muted" th:text="${@nombres.qte(o.retourSaisi ? l.quantiteTheorique : l.quantiteBesoin)}">20</td>
+                    <td class="text-end fw-semibold" th:text="${@nombres.qte(l.quantiteRemise)}">22</td>
+                    <td class="text-end" th:if="${o.statut.avantRemise}" th:classappend="${manque} ? 'text-danger fw-semibold'">
+                        <span th:text="${@nombres.qte(dispo)}">500</span>
+                        <i th:if="${manque}" class="bi bi-exclamation-triangle" title="Stock insuffisant"></i></td>
+                    <th:block th:if="${o.retourSaisi}">
+                        <td class="text-end" th:text="${@nombres.qte(l.quantiteRendue)}">1</td>
+                        <td class="text-end" th:text="${@nombres.qte(l.quantiteConsommee)}">21</td>
+                        <td class="text-end text-nowrap" th:with="sg=${l.ecart.signum()}"
+                            th:classappend="${sg > 0} ? 'text-danger fw-semibold' : (${sg < 0} ? 'text-success fw-semibold' : 'text-muted')">
+                            <span th:text="(${sg > 0} ? '+' : '') + ${@nombres.qte(l.ecart)}">+1</span>
+                            <div class="small fw-normal" th:if="${sg != 0}" th:text="${#numbers.formatDecimal(l.valeurEcart, 1, 'WHITESPACE', 2, 'COMMA')} + ' MGA'">4 500</div></td>
+                    </th:block>
+                    <th:block th:unless="${o.statut.avantRemise or s == 'ANNULE'}">
+                        <td class="text-end text-nowrap" th:text="${#numbers.formatDecimal(l.coutUnitaire, 1, 'WHITESPACE', 2, 'COMMA')}">4 500,00</td>
+                        <td class="text-end text-nowrap" th:text="${#numbers.formatDecimal(l.valeurConsommee, 1, 'WHITESPACE', 2, 'COMMA')}">94 500,00</td>
+                    </th:block>
+                    <td class="small" th:if="${o.retourSaisi}"><span th:text="${l.motifEcart?.libelle}">Motif</span>
+                        <div class="text-muted" th:if="${l.commentaire}" th:text="${l.commentaire}">commentaire</div></td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- ===== Fenetre de refus ===== -->
+    <div th:if="${o.statut.AValider and !sienne}" class="modal fade" id="modal-refus" tabindex="-1" aria-labelledby="titre-refus" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <form class="modal-content border-0 shadow" th:action="@{/fabrication/ordres/{id}/refuser(id=${o.id})}" method="post">
+                <input type="hidden" name="version" th:value="${o.version}">
+                <div class="modal-header border-0 pb-0">
+                    <h5 class="modal-title" id="titre-refus"><i class="bi bi-x-octagon text-danger"></i>
+                        <span th:text="${s == 'REMISE_A_VALIDER'} ? 'Refuser la remise' : 'Refuser la clôture'">Refuser</span></h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fermer"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="small text-muted" th:text="${s == 'REMISE_A_VALIDER'} ? 'L\'ordre revient en brouillon avec votre motif. Le stock ne change pas.' : 'L\'ordre revient « en cours » avec votre motif : le retour de l\'ouvrier sera à corriger. Le stock ne change pas.'">Explication</p>
+                    <label for="motif" class="form-label">Motif du refus <span class="text-danger">*</span></label>
+                    <textarea id="motif" name="motif" class="form-control" rows="3" maxlength="1000" required></textarea>
+                </div>
+                <div class="modal-footer border-0 pt-0">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Annuler</button>
+                    <button type="submit" class="btn btn-danger">Refuser</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</main>
+</body>
+</html>

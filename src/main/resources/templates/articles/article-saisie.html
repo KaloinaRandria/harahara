@@ -56,6 +56,12 @@
                     </div>
                 </div>
 
+                <p class="mt-3 mb-0" th:if="${article.id != null and article.type != null and article.type.name() == 'PRODUIT_FINI'}"
+                   sec:authorize="hasAnyRole('ADMIN','GESTIONNAIRE_STOCK')">
+                    <a th:href="@{/fabrication/nomenclatures/article/{id}(id=${article.id})}">
+                        <i class="bi bi-diagram-3"></i> Voir ou créer la nomenclature de ce produit</a>
+                </p>
+
                 <!-- Conditionnement : masque pour un produit fini (jamais achete) -->
                 <fieldset class="border rounded-3 p-3 mt-4" id="bloc-conditionnement">
                     <legend class="float-none w-auto px-2 fs-6 mb-0">Conditionnement</legend>

@@ -9,6 +9,7 @@ import mg.working.harahara.exception.ElementIntrouvableException;
 import mg.working.harahara.exception.RegleMetierException;
 import mg.working.harahara.repository.ArticleRepository;
 import mg.working.harahara.repository.HistoriquePrixVenteRepository;
+import mg.working.harahara.repository.NomenclatureRepository;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -30,6 +31,7 @@ public class ArticleService {
     private final HistoriquePrixVenteRepository historiquePrixRepository;
     private final UtilisateurConnecteService utilisateurConnecte;
     private final StockService stockService;
+    private final NomenclatureRepository nomenclatureRepository;
 
     /**
      * @param type  null = tous les types
@@ -48,6 +50,17 @@ public class ArticleService {
     public List<Article> listerAchetables() {
         return articleRepository.findByActifTrueAndTypeInOrderByDesignationAsc(
                 Arrays.stream(TypeArticle.values()).filter(TypeArticle::isAchetable).toList());
+    }
+
+    /** Articles actifs qui peuvent entrer dans une nomenclature (matieres premieres et negoce). */
+    public List<Article> listerConsommables() {
+        return articleRepository.findByActifTrueAndTypeInOrderByDesignationAsc(
+                Arrays.stream(TypeArticle.values()).filter(TypeArticle::isConsommable).toList());
+    }
+
+    /** Produits finis actifs, fabriques a partir d'une nomenclature. */
+    public List<Article> listerProduitsFinis() {
+        return articleRepository.findByActifTrueAndTypeInOrderByDesignationAsc(List.of(TypeArticle.PRODUIT_FINI));
     }
 
     /** Historique des prix de vente, le plus recent en premier. */
@@ -70,6 +83,7 @@ public class ArticleService {
             article.setReference(nouvelleReference());
         } else {
             article = trouver(saisie.getId());
+            verifierFabrication(saisie, article);
         }
         article.setDesignation(saisie.getDesignation().trim());
         article.setType(saisie.getType());
@@ -95,6 +109,17 @@ public class ArticleService {
         Article enregistre = articleRepository.save(article);
         tracerPrix(enregistre, ancienPrix, ancienPrixPaquet, saisie.getMotifPrix(), username);
         return enregistre;
+    }
+
+    /** Type et unite figes des que l'article figure dans une recette ou un ordre : leurs quantites en dependent. */
+    private void verifierFabrication(Article saisie, Article article) {
+        boolean typeChange = saisie.getType() != article.getType();
+        boolean uniteChange = saisie.getUnite() != null && saisie.getUnite().getId() != null
+                && !saisie.getUnite().getId().equals(article.getUnite().getId());
+        if ((typeChange || uniteChange) && nomenclatureRepository.utiliseArticle(article.getId())) {
+            throw new RegleMetierException(typeChange ? "type" : "unite.id",
+                    "Non modifiable : l'article figure dans une nomenclature ou un ordre de fabrication");
+        }
     }
 
     /**

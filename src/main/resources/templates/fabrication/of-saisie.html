@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="fr"
+      xmlns:th="http://www.thymeleaf.org"
+      xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout}">
+<head>
+    <title th:text="${ordre == null} ? 'Nouvel ordre de fabrication' : 'Modifier ' + ${ordre.numero}">Ordre</title>
+</head>
+<body>
+<h1 layout:fragment="titre-page" class="h5 mb-0"
+    th:text="${ordre == null} ? 'Nouvel ordre de fabrication' : 'Modifier l\'ordre ' + ${ordre.numero}">Ordre</h1>
+
+<main layout:fragment="content">
+<form th:action="@{/fabrication/ordres/enregistrer}" th:object="${form}" method="post" novalidate id="form-ordre">
+    <input type="hidden" th:field="*{id}">
+    <input type="hidden" th:field="*{version}">
+
+    <div th:if="${#fields.hasGlobalErrors()}" class="alert alert-danger">
+        <p th:each="e : ${#fields.globalErrors()}" th:text="${e}" class="mb-0">Erreur</p>
+    </div>
+    <th:block th:if="${ordre != null}">
+    <div th:if="${ordre.motifRefus != null}" class="alert alert-danger">
+        <strong><i class="bi bi-x-octagon"></i> Refusé par <span th:text="${ordre.refusePar?.nomComplet}">contrôleur</span> :</strong>
+        <span th:text="${ordre.motifRefus}">motif</span>
+    </div>
+    </th:block>
+    <div th:if="${#lists.isEmpty(produits)}" class="alert alert-warning">
+        Aucun produit fini n'a de nomenclature.
+        <a class="alert-link" th:href="@{/fabrication/nomenclatures/nouvelle}">Créez-en une</a> avant de lancer un ordre.
+    </div>
+
+    <div class="card border-0 shadow-sm mb-3">
+        <div class="card-body">
+            <div class="row g-3">
+                <div class="col-md-5">
+                    <label for="articleId" class="form-label">Produit à fabriquer <span class="text-danger">*</span></label>
+                    <!-- fige apres la creation : la recette est recopiee sur l'ordre -->
+                    <input type="hidden" th:if="${ordre != null}" name="articleId" th:value="*{articleId}">
+                    <select th:field="*{articleId}" class="form-select" th:disabled="${ordre != null}"
+                            th:classappend="${#fields.hasErrors('articleId')} ? 'is-invalid'">
+                        <option value="">— Choisir —</option>
+                        <option th:each="a : ${produits}" th:value="${a.id}" th:attr="data-unite=${a.unite.libelle}"
+                                th:text="${a.reference} + ' — ' + ${a.designation}">Bêche</option>
+                    </select>
+                    <div class="invalid-feedback" th:errors="*{articleId}">Erreur</div>
+                </div>
+                <div class="col-sm-6 col-md-3">
+                    <label for="quantitePrevue" class="form-label">Quantité prévue <span class="text-danger">*</span></label>
+                    <div class="input-group has-validation">
+                        <input type="number" step="0.001" min="0" th:field="*{quantitePrevue}" class="form-control text-end"
+                               th:classappend="${#fields.hasErrors('quantitePrevue')} ? 'is-invalid'">
+                        <span class="input-group-text" id="unite-produit">—</span>
+                        <div class="invalid-feedback" th:errors="*{quantitePrevue}">Erreur</div>
+                    </div>
+                </div>
+                <div class="col-sm-6 col-md-4">
+                    <label for="dateOrdre" class="form-label">Date <span class="text-danger">*</span></label>
+                    <input type="date" th:field="*{dateOrdre}" class="form-control"
+                           th:classappend="${#fields.hasErrors('dateOrdre')} ? 'is-invalid'">
+                    <div class="invalid-feedback" th:errors="*{dateOrdre}">Erreur</div>
+                </div>
+                <div class="col-md-5">
+                    <label for="ouvrierId" class="form-label">Ouvrier <span class="text-danger">*</span></label>
+                    <select th:field="*{ouvrierId}" class="form-select" th:classappend="${#fields.hasErrors('ouvrierId')} ? 'is-invalid'">
+                        <option value="">— Choisir —</option>
+                        <option th:each="o : ${ouvriers}" th:value="${o.id}" th:text="${o.nom} + (${o.actif} ? '' : ' — désactivé')">Ouvrier</option>
+                    </select>
+                    <div class="invalid-feedback" th:errors="*{ouvrierId}">Erreur</div>
+                </div>
+                <div class="col-md-7">
+                    <label for="observations" class="form-label">Observations</label>
+                    <input type="text" th:field="*{observations}" class="form-control" maxlength="2000"
+                           th:classappend="${#fields.hasErrors('observations')} ? 'is-invalid'">
+                    <div class="invalid-feedback" th:errors="*{observations}">Erreur</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card border-0 shadow-sm mb-3">
+        <div class="card-body">
+            <h2 class="h6 mb-1">Matières à remettre à l'ouvrier</h2>
+            <p class="small text-muted mb-3">
+                Calculées selon la nomenclature. Ajustez si vous remettez plus ou moins que le besoin (ex. barre entière) :
+                ce qui n'est pas utilisé reviendra en stock à la clôture.
+            </p>
+            <div class="table-responsive">
+                <table class="table align-middle mb-0" id="table-matieres">
+                    <thead class="table-light">
+                    <tr>
+                        <th style="min-width:200px">Matière</th>
+                        <th class="text-end">Par unité</th>
+                        <th class="text-end">Besoin</th>
+                        <th class="text-end">En stock</th>
+                        <th style="width:240px;min-width:190px" class="text-end">À remettre</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    <tr class="vide"><td colspan="5" class="text-center text-muted py-4">Choisissez un produit pour voir ses matières</td></tr>
+                    <!-- valeurs deja saisies (modification ou erreur) : completees par of-saisie.js -->
+                    <tr th:each="l, it : *{lignes}" class="ligne">
+                        <td><input type="hidden" th:field="*{lignes[__${it.index}__].articleId}" class="champ-article"><span class="nom"></span></td>
+                        <td class="text-end par-unite"></td>
+                        <td class="text-end besoin"></td>
+                        <td class="text-end stock"></td>
+                        <td>
+                            <div class="input-group input-group-sm has-validation">
+                                <input type="number" step="0.001" min="0" th:field="*{lignes[__${it.index}__].quantiteRemise}"
+                                       class="form-control text-end champ-remise" aria-label="Quantité à remettre"
+                                       th:classappend="${#fields.hasErrors('lignes[__${it.index}__].quantiteRemise')} ? 'is-invalid'">
+                                <span class="input-group-text unite"></span>
+                                <div class="invalid-feedback" th:errors="*{lignes[__${it.index}__].quantiteRemise}">Erreur</div>
+                            </div>
+                            <div class="form-text text-end text-danger alerte-stock"></div>
+                        </td>
+                    </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div class="d-flex flex-wrap align-items-center gap-2">
+        <button type="submit" name="envoyer" value="true" class="btn btn-primary"><i class="bi bi-send"></i> Enregistrer et envoyer en contrôle</button>
+        <button type="submit" name="envoyer" value="false" class="btn btn-outline-primary"><i class="bi bi-save"></i> Enregistrer en brouillon</button>
+        <a th:href="${ordre == null} ? @{/fabrication/ordres} : @{/fabrication/ordres/{id}(id=${ordre.id})}"
+           class="btn btn-outline-secondary">Annuler</a>
+        <span class="small text-muted ms-2"><i class="bi bi-shield-check"></i>
+            Les matières ne sortiront du stock qu'après validation par une autre personne.</span>
+    </div>
+
+    <template id="modele-matiere">
+        <tr class="ligne">
+            <td><input type="hidden" class="champ-article"><span class="nom"></span></td>
+            <td class="text-end par-unite"></td>
+            <td class="text-end besoin"></td>
+            <td class="text-end stock"></td>
+            <td>
+                <div class="input-group input-group-sm">
+                    <input type="number" step="0.001" min="0" class="form-control text-end champ-remise" aria-label="Quantité à remettre">
+                    <span class="input-group-text unite"></span>
+                </div>
+                <div class="form-text text-end text-danger alerte-stock"></div>
+            </td>
+        </tr>
+    </template>
+</form>
+
+<script th:inline="javascript">
+    window.RECETTES = /*[[${recettes}]]*/ {};
+</script>
+<script th:src="@{/js/of-saisie.js}"></script>
+</main>
+</body>
+</html>

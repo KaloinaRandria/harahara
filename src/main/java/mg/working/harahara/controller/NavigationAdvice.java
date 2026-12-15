@@ -2,6 +2,7 @@ package mg.working.harahara.controller;
 
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
+import mg.working.harahara.service.OrdreFabricationService;
 import mg.working.harahara.service.ParametreService;
 import mg.working.harahara.service.ReceptionService;
 import mg.working.harahara.service.UtilisateurService;
@@ -19,7 +20,7 @@ import java.util.stream.Collectors;
 
 /**
  * Donnees communes a toutes les pages (sidebar).
- * Pastilles « a valider » : ventes, receptions ; inventaires et fabrications s'ajouteront avec leurs modules.
+ * Pastilles « a valider » : ventes, receptions, fabrications ; les inventaires s'ajouteront avec leur module.
  */
 @ControllerAdvice
 @RequiredArgsConstructor
@@ -29,6 +30,7 @@ public class NavigationAdvice {
     private final ParametreService parametreService;
     private final VenteService venteService;
     private final ReceptionService receptionService;
+    private final OrdreFabricationService ordreFabricationService;
 
     /**
      * TVA a 0 % (PME non assujettie) : les ecrans de vente n'affichent ni TVA ni mentions HT / TTC.
@@ -53,6 +55,12 @@ public class NavigationAdvice {
     @ModelAttribute("receptionsAValider")
     public long receptionsAValider(Principal principal) {
         return principal == null ? 0 : receptionService.nombreAValider();
+    }
+
+    /** Pastille du sidebar : ordres de fabrication a controler (remises et clotures). */
+    @ModelAttribute("fabricationsAValider")
+    public long fabricationsAValider(Principal principal) {
+        return principal == null ? 0 : ordreFabricationService.nombreAValider();
     }
 
     /** URL courante, pour surligner le lien actif du sidebar. */
