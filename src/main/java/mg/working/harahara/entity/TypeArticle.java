@@ -50,4 +50,9 @@ public enum TypeArticle implements ValeurSysteme {
     public boolean isVendable() {
         return this != MATIERE_PREMIERE;
     }
+
+    /** Peut entrer dans une nomenclature : matiere premiere ou negoce (ex. clous), jamais un produit fini. */
+    public boolean isConsommable() {
+        return this != PRODUIT_FINI;
+    }
 }

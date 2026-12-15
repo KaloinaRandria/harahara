@@ -41,6 +41,7 @@ public class ReferentielSystemeService {
             new Table("type_article", "Types d'article", true),
             new Table("statut_commande", "Statuts des commandes d'achat", false),
             new Table("statut_reception", "Statuts des réceptions", false),
+            new Table("statut_fabrication", "Statuts des ordres de fabrication", false),
             new Table("type_mouvement", "Types de mouvement de stock", false),
             new Table("type_client", "Types de client", false),
             new Table("statut_vente", "Statuts des ventes", false),

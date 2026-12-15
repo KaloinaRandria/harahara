@@ -7,7 +7,10 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
-/** Cause d'un ecart d'inventaire : obligatoire pour toute ligne dont le compte differe du theorique. */
+/**
+ * Cause d'un ecart, d'inventaire ou de matiere en fabrication : obligatoire pour toute ligne
+ * dont la quantite constatee differe de la quantite theorique.
+ */
 @Entity
 @Table(name = "motif_ecart")
 @Getter

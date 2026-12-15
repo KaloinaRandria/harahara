@@ -9,7 +9,7 @@ import lombok.RequiredArgsConstructor;
 public enum ListeReferentiel {
     UNITES("unites", "Unités de mesure", "Unité", "bi-rulers", "Articles"),
     MODES_PAIEMENT("modes-paiement", "Modes de paiement", "Mode de paiement", "bi-wallet2", "Paiements"),
-    MOTIFS_ECART("motifs-ecart", "Motifs d'écart", "Motif d'écart", "bi-clipboard-x", "Lignes d'inventaire");
+    MOTIFS_ECART("motifs-ecart", "Motifs d'écart", "Motif d'écart", "bi-clipboard-x", "Utilisations");
 
     /** Valeur du parametre ?onglet= */
     private final String onglet;

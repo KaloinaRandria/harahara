@@ -2,15 +2,21 @@ package mg.working.harahara.entity;
 
 /**
  * Nature d'un mouvement de stock ; le sens (+1 entree, -1 sortie) est fige dans le code.
- * Stocke en base par son id (mouvement_stock.type_mouvement_id). La fabrication
- * et les inventaires ajouteront leurs types avec leurs modules.
+ * Stocke en base par son id (mouvement_stock.type_mouvement_id). Les inventaires
+ * ajouteront leurs types avec leur module.
  */
 public enum TypeMouvement implements ValeurSysteme {
     STOCK_INITIAL(1, 1),
     SORTIE_VENTE(2, -1),
     RETOUR_VENTE(3, 1),
     /** Reception d'une commande d'achat validee. */
-    ENTREE_ACHAT(4, 1);
+    ENTREE_ACHAT(4, 1),
+    /** Matieres remises a l'ouvrier (remise validee). */
+    SORTIE_FABRICATION(5, -1),
+    /** Matieres non utilisees rendues par l'ouvrier (cloture validee). */
+    RETOUR_MATIERE(6, 1),
+    /** Produits finis fabriques, au cout de revient (cloture validee). */
+    ENTREE_FABRICATION(7, 1);
 
     private final short id;
     private final int sens;

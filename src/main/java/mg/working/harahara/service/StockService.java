@@ -4,6 +4,7 @@ import lombok.RequiredArgsConstructor;
 import mg.working.harahara.entity.Article;
 import mg.working.harahara.entity.Avoir;
 import mg.working.harahara.entity.MouvementStock;
+import mg.working.harahara.entity.OrdreFabrication;
 import mg.working.harahara.entity.Reception;
 import mg.working.harahara.entity.Stock;
 import mg.working.harahara.entity.TypeMouvement;
@@ -77,19 +78,34 @@ public class StockService {
 
     // ===================== Ecriture =====================
 
-    /**
-     * Entree en stock au cout unitaire donne : le CMUP est recalcule.
-     * Servira a la fabrication.
-     */
+    /** Remise de matieres a un ouvrier : le mouvement retourne porte le CMUP a figer sur la ligne. */
     @Transactional(propagation = Propagation.MANDATORY)
-    public MouvementStock entrer(Article article, BigDecimal quantite, BigDecimal coutUnitaire,
-                                 TypeMouvement type, String reference, Utilisateur utilisateur) {
-        verifierType(type, true);
+    public MouvementStock sortirFabrication(Article article, BigDecimal quantite, OrdreFabrication ordre,
+                                            Utilisateur utilisateur) {
+        return sortir(article, quantite, TypeMouvement.SORTIE_FABRICATION, ordre.getNumero(), null, ordre, utilisateur);
+    }
+
+    /** Matiere non utilisee : elle rentre au CMUP auquel elle etait sortie, le CMUP est recalcule. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public MouvementStock retourMatiere(Article article, BigDecimal quantite, BigDecimal coutUnitaire,
+                                        OrdreFabrication ordre, Utilisateur utilisateur) {
+        return entrerDepuisOrdre(article, quantite, coutUnitaire, TypeMouvement.RETOUR_MATIERE, ordre, utilisateur);
+    }
+
+    /** Produits finis fabriques : ils entrent au cout de revient, qui alimente leur CMUP. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public MouvementStock entrerFabrication(Article article, BigDecimal quantite, BigDecimal coutRevient,
+                                            OrdreFabrication ordre, Utilisateur utilisateur) {
+        return entrerDepuisOrdre(article, quantite, coutRevient, TypeMouvement.ENTREE_FABRICATION, ordre, utilisateur);
+    }
+
+    private MouvementStock entrerDepuisOrdre(Article article, BigDecimal quantite, BigDecimal coutUnitaire,
+                                             TypeMouvement type, OrdreFabrication ordre, Utilisateur utilisateur) {
         verifierQuantite(quantite);
         Stock stock = stockRepository.findPourMiseAJour(article.getId())
                 .orElseGet(() -> stockRepository.save(new Stock(article)));
         stock.entrer(quantite, coutUnitaire);
-        return tracer(stock, type, quantite, coutUnitaire, reference, null, null, null, utilisateur);
+        return tracer(stock, type, quantite, coutUnitaire, ordre.getNumero(), null, null, null, ordre, utilisateur);
     }
 
     /**
@@ -104,7 +120,7 @@ public class StockService {
                 .orElseGet(() -> stockRepository.save(new Stock(article)));
         stock.entrer(quantite, coutUnitaire);
         return tracer(stock, TypeMouvement.ENTREE_ACHAT, quantite, coutUnitaire, reception.getNumero(),
-                null, null, reception, utilisateur);
+                null, null, reception, null, utilisateur);
     }
 
     /**
@@ -119,17 +135,15 @@ public class StockService {
                 .orElseGet(() -> stockRepository.save(new Stock(article)));
         stock.entrer(quantite, coutUnitaire);
         return tracer(stock, TypeMouvement.RETOUR_VENTE, quantite, coutUnitaire, avoir.getNumero(),
-                avoir.getVente(), avoir, null, utilisateur);
+                avoir.getVente(), avoir, null, null, utilisateur);
     }
 
     /**
      * Sortie de stock au CMUP (sans le modifier). Verrouille le stock et refuse une quantite
      * superieure au disponible : le stock ne devient jamais negatif.
      */
-    @Transactional(propagation = Propagation.MANDATORY)
-    public MouvementStock sortir(Article article, BigDecimal quantite, TypeMouvement type,
-                                 String reference, Vente vente, Utilisateur utilisateur) {
-        verifierType(type, false);
+    private MouvementStock sortir(Article article, BigDecimal quantite, TypeMouvement type, String reference,
+                                  Vente vente, OrdreFabrication ordre, Utilisateur utilisateur) {
         verifierQuantite(quantite);
         Stock stock = stockRepository.findPourMiseAJour(article.getId())
                 .orElseThrow(() -> new RegleMetierException("Article " + article.getReference()
@@ -140,18 +154,18 @@ public class StockService {
                     + texte(quantite) + " demandé(s).");
         }
         stock.sortir(quantite);
-        return tracer(stock, type, quantite, stock.getCmup(), reference, vente, null, null, utilisateur);
+        return tracer(stock, type, quantite, stock.getCmup(), reference, vente, null, null, ordre, utilisateur);
     }
 
     /** Sortie pour une vente validee : retourne le mouvement, dont le cout fige la marge. */
     @Transactional(propagation = Propagation.MANDATORY)
     public MouvementStock sortirVente(Article article, BigDecimal quantite, Vente vente, Utilisateur utilisateur) {
-        return sortir(article, quantite, TypeMouvement.SORTIE_VENTE, vente.getNumero(), vente, utilisateur);
+        return sortir(article, quantite, TypeMouvement.SORTIE_VENTE, vente.getNumero(), vente, null, utilisateur);
     }
 
     private MouvementStock tracer(Stock stock, TypeMouvement type, BigDecimal quantite, BigDecimal cout,
                                   String reference, Vente vente, Avoir avoir, Reception reception,
-                                  Utilisateur utilisateur) {
+                                  OrdreFabrication ordre, Utilisateur utilisateur) {
         MouvementStock mouvement = new MouvementStock();
         mouvement.setArticle(stock.getArticle());
         mouvement.setType(type);
@@ -163,14 +177,9 @@ public class StockService {
         mouvement.setVente(vente);
         mouvement.setAvoir(avoir);
         mouvement.setReception(reception);
+        mouvement.setOrdreFabrication(ordre);
         mouvement.setUtilisateur(utilisateur);
         return mouvementRepository.save(mouvement);
-    }
-
-    private static void verifierType(TypeMouvement type, boolean entree) {
-        if (type.isEntree() != entree) {
-            throw new IllegalArgumentException(type + (entree ? " n'est pas une entrée" : " n'est pas une sortie"));
-        }
     }
 
     private static void verifierQuantite(BigDecimal quantite) {

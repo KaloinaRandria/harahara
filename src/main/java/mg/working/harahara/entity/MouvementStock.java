@@ -66,6 +66,11 @@ public class MouvementStock {
     @JoinColumn(name = "reception_id", updatable = false)
     private Reception reception;
 
+    /** Ordre de fabrication a l'origine d'une sortie ou d'un retour de matiere, ou d'une entree de produit fini. */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "ordre_fabrication_id", updatable = false)
+    private OrdreFabrication ordreFabrication;
+
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "utilisateur_id", updatable = false)
     private Utilisateur utilisateur;
