@@ -19,12 +19,13 @@ public class SecurityConfig {
                 // Ressources publiques
                 .requestMatchers("/login", "/webjars/**", "/css/**", "/js/**", "/images/**", "/favicon.ico", "/error").permitAll()
                 // Acces par module (les regles de la fabrication s'ajouteront ici avec son module)
+                // Receptions : saisie (MAKER) et controle (CHECKER) filtres par @PreAuthorize
                 .requestMatchers("/achats/**").hasAnyRole("ADMIN", "ACHETEUR")
                 // Ventes et clients ; l'approbation des ventes hors regles est reservee aux
                 // CHECKER / ADMIN par @PreAuthorize dans VenteController
                 .requestMatchers("/ventes/**", "/clients/**").hasAnyRole("ADMIN", "VENDEUR")
-                // Consultation du stock (lecture seule)
-                .requestMatchers("/stock/**").hasAnyRole("ADMIN", "GESTIONNAIRE_STOCK")
+                // Consultation du stock (lecture seule) : l'acheteur voit l'effet de ses receptions
+                .requestMatchers("/stock/**").hasAnyRole("ADMIN", "ACHETEUR", "GESTIONNAIRE_STOCK")
                 // Catalogue partage : consulte par les achats et le stock
                 .requestMatchers("/articles/**").hasAnyRole("ADMIN", "ACHETEUR", "GESTIONNAIRE_STOCK")
                 .requestMatchers("/admin/**").hasRole("ADMIN")

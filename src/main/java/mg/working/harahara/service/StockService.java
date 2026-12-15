@@ -4,6 +4,7 @@ import lombok.RequiredArgsConstructor;
 import mg.working.harahara.entity.Article;
 import mg.working.harahara.entity.Avoir;
 import mg.working.harahara.entity.MouvementStock;
+import mg.working.harahara.entity.Reception;
 import mg.working.harahara.entity.Stock;
 import mg.working.harahara.entity.TypeMouvement;
 import mg.working.harahara.entity.Utilisateur;
@@ -78,7 +79,7 @@ public class StockService {
 
     /**
      * Entree en stock au cout unitaire donne : le CMUP est recalcule.
-     * Servira aux receptions, a la fabrication et aux retours.
+     * Servira a la fabrication.
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public MouvementStock entrer(Article article, BigDecimal quantite, BigDecimal coutUnitaire,
@@ -88,7 +89,22 @@ public class StockService {
         Stock stock = stockRepository.findPourMiseAJour(article.getId())
                 .orElseGet(() -> stockRepository.save(new Stock(article)));
         stock.entrer(quantite, coutUnitaire);
-        return tracer(stock, type, quantite, coutUnitaire, reference, null, null, utilisateur);
+        return tracer(stock, type, quantite, coutUnitaire, reference, null, null, null, utilisateur);
+    }
+
+    /**
+     * Entree des marchandises d'une reception validee. Quantite et cout HT en unites de STOCK
+     * (paquets deja convertis) : le CMUP est recalcule.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public MouvementStock entrerAchat(Article article, BigDecimal quantite, BigDecimal coutUnitaire,
+                                      Reception reception, Utilisateur utilisateur) {
+        verifierQuantite(quantite);
+        Stock stock = stockRepository.findPourMiseAJour(article.getId())
+                .orElseGet(() -> stockRepository.save(new Stock(article)));
+        stock.entrer(quantite, coutUnitaire);
+        return tracer(stock, TypeMouvement.ENTREE_ACHAT, quantite, coutUnitaire, reception.getNumero(),
+                null, null, reception, utilisateur);
     }
 
     /**
@@ -103,7 +119,7 @@ public class StockService {
                 .orElseGet(() -> stockRepository.save(new Stock(article)));
         stock.entrer(quantite, coutUnitaire);
         return tracer(stock, TypeMouvement.RETOUR_VENTE, quantite, coutUnitaire, avoir.getNumero(),
-                avoir.getVente(), avoir, utilisateur);
+                avoir.getVente(), avoir, null, utilisateur);
     }
 
     /**
@@ -124,7 +140,7 @@ public class StockService {
                     + texte(quantite) + " demandé(s).");
         }
         stock.sortir(quantite);
-        return tracer(stock, type, quantite, stock.getCmup(), reference, vente, null, utilisateur);
+        return tracer(stock, type, quantite, stock.getCmup(), reference, vente, null, null, utilisateur);
     }
 
     /** Sortie pour une vente validee : retourne le mouvement, dont le cout fige la marge. */
@@ -134,7 +150,8 @@ public class StockService {
     }
 
     private MouvementStock tracer(Stock stock, TypeMouvement type, BigDecimal quantite, BigDecimal cout,
-                                  String reference, Vente vente, Avoir avoir, Utilisateur utilisateur) {
+                                  String reference, Vente vente, Avoir avoir, Reception reception,
+                                  Utilisateur utilisateur) {
         MouvementStock mouvement = new MouvementStock();
         mouvement.setArticle(stock.getArticle());
         mouvement.setType(type);
@@ -145,6 +162,7 @@ public class StockService {
         mouvement.setReference(reference);
         mouvement.setVente(vente);
         mouvement.setAvoir(avoir);
+        mouvement.setReception(reception);
         mouvement.setUtilisateur(utilisateur);
         return mouvementRepository.save(mouvement);
     }

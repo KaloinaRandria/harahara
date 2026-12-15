@@ -1,12 +1,14 @@
 package mg.working.harahara.repository;
 
 import mg.working.harahara.entity.CommandeAchat;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -30,4 +32,12 @@ public interface CommandeAchatRepository extends JpaRepository<CommandeAchat, Lo
             where c.id = :id
             """)
     Optional<CommandeAchat> findAvecDetails(@Param("id") Long id);
+
+    /**
+     * Verrou de la commande (SELECT ... FOR UPDATE), a prendre avant de lire ses quantites recues
+     * ou ses receptions : saisie, validation, annulation et cloture s'executent l'une apres l'autre.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select c from CommandeAchat c where c.id = :id")
+    Optional<CommandeAchat> findPourMiseAJour(@Param("id") Long id);
 }

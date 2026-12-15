@@ -324,3 +324,97 @@ BEGIN
     FROM utilisateur u WHERE u.username = 'checker';
 END
 $dev$;
+
+-- =====================================================================
+-- Module Receptions : 3 commandes recues ou en cours de reception
+--   DEV-R1 : validee en partie (4 paquets de clous sur 10, 1 refuse ; 6 paquets de rivets sur 6)
+--   DEV-R2 : a valider, saisie par maker (se teste avec checker)
+--   DEV-R3 : rejetee par checker, a corriger par maker
+-- Les numeros CA et BR viennent du compteur (des commandes ont pu etre creees a la main) :
+-- le repere de rejeu est l'observation de la commande. DEV-R1 entre en stock comme
+-- ReceptionService.valider (paquets convertis en pieces, CMUP recalcule).
+-- =====================================================================
+DO $dev$
+DECLARE
+    d RECORD;
+    l RECORD;
+    v_stock RECORD;
+    v_numero TEXT;
+    v_commande BIGINT;
+    v_reception BIGINT;
+    v_qte NUMERIC;
+    v_cout NUMERIC;
+    v_maker BIGINT := (SELECT id FROM utilisateur WHERE username = 'maker');
+    v_checker BIGINT := (SELECT id FROM utilisateur WHERE username = 'checker');
+BEGIN
+    FOR d IN SELECT * FROM (VALUES
+            ('DEV-R1 Clous et rivets', 'Quincaillerie Andravoahangy', 'PARTIELLEMENT_RECUE', 'VALIDEE', 'BL 1187', NULL),
+            ('DEV-R2 Fil de fer',      'Fer et Acier Tana',           'COMMANDEE',           'A_VALIDER', 'BL 0452', NULL),
+            ('DEV-R3 Manches',         'Scierie Ambohimanarina',      'COMMANDEE',           'REJETEE', NULL,
+             'Le bon de livraison indique 50 manches, pas 60')
+         ) AS t (obs, fournisseur, statut_ca, statut_br, obs_br, motif)
+    LOOP
+        CONTINUE WHEN EXISTS (SELECT 1 FROM commande_achat WHERE observations = d.obs);
+
+        INSERT INTO numerotation (prefixe, annee, dernier)
+        VALUES ('CA', EXTRACT(YEAR FROM CURRENT_DATE - 10)::INT, 1)
+        ON CONFLICT (prefixe, annee) DO UPDATE SET dernier = numerotation.dernier + 1
+        RETURNING 'CA-' || annee || '-' || LPAD(dernier::TEXT, 4, '0') INTO v_numero;
+        INSERT INTO commande_achat (numero, fournisseur_id, date_commande, date_livraison_prevue, statut_id, observations, cree_par_id)
+        SELECT v_numero, f.id, CURRENT_DATE - 10, CURRENT_DATE + 5, pg_temp.ref('statut_commande', d.statut_ca), d.obs, v_maker
+        FROM fournisseur f WHERE f.nom = d.fournisseur
+        RETURNING id INTO v_commande;
+
+        INSERT INTO numerotation (prefixe, annee, dernier)
+        VALUES ('BR', EXTRACT(YEAR FROM CURRENT_DATE - 1)::INT, 1)
+        ON CONFLICT (prefixe, annee) DO UPDATE SET dernier = numerotation.dernier + 1
+        RETURNING 'BR-' || annee || '-' || LPAD(dernier::TEXT, 4, '0') INTO v_numero;
+        INSERT INTO reception (numero, commande_id, date_reception, statut_id, observations, motif_rejet,
+                               saisi_par_id, valide_par_id, date_validation)
+        VALUES (v_numero, v_commande, CURRENT_DATE - 1, pg_temp.ref('statut_reception', d.statut_br), d.obs_br, d.motif, v_maker,
+                CASE WHEN d.statut_br <> 'A_VALIDER' THEN v_checker END,
+                CASE WHEN d.statut_br <> 'A_VALIDER' THEN CURRENT_TIMESTAMP END)
+        RETURNING id INTO v_reception;
+
+        -- quantites et prix dans l'unite de commande (paquet pour les clous et les rivets)
+        FOR l IN SELECT a.id AS article_id, COALESCE(a.unite_achat_id, a.unite_id) AS unite_id,
+                        COALESCE(a.quantite_par_unite_achat, 1) AS contenance, x.*
+                 FROM (VALUES
+                         ('DEV-R1 Clous et rivets', 'ART-0004', 10, 13000, 4, 1, '1 paquet déchiré'),
+                         ('DEV-R1 Clous et rivets', 'ART-0006',  6,  8000, 6, 0, NULL),
+                         ('DEV-R2 Fil de fer',      'ART-0005', 40,  9800, 25.5, 0, 'Le reste la semaine prochaine'),
+                         ('DEV-R3 Manches',         'ART-0002', 60,  3100, 60, 0, NULL)
+                      ) AS x (obs, reference, commande, prix, recue, refusee, commentaire)
+                 JOIN article a ON a.reference = x.reference
+                 WHERE x.obs = d.obs ORDER BY x.reference
+        LOOP
+            WITH lc AS (
+                INSERT INTO ligne_commande_achat (commande_id, article_id, unite_commande_id, quantite_par_unite,
+                                                  quantite_commandee, prix_unitaire, quantite_recue)
+                VALUES (v_commande, l.article_id, l.unite_id, l.contenance, l.commande, l.prix,
+                        CASE WHEN d.statut_br = 'VALIDEE' THEN l.recue ELSE 0 END)
+                RETURNING id)
+            INSERT INTO ligne_reception (reception_id, ligne_commande_id, quantite_recue, quantite_refusee, commentaire)
+            SELECT v_reception, lc.id, l.recue, l.refusee, l.commentaire FROM lc;
+
+            IF d.statut_br = 'VALIDEE' THEN
+                v_qte := l.recue * l.contenance;
+                v_cout := ROUND(l.prix / l.contenance, 4);
+                UPDATE stock
+                SET cmup = ROUND((quantite * cmup + v_qte * v_cout) / (quantite + v_qte), 4),
+                    quantite = quantite + v_qte, date_maj = CURRENT_TIMESTAMP
+                WHERE article_id = l.article_id
+                RETURNING quantite, cmup INTO v_stock;
+                INSERT INTO mouvement_stock (article_id, type_mouvement_id, quantite, cout_unitaire, quantite_apres,
+                                             cmup_apres, reference, reception_id, utilisateur_id)
+                VALUES (l.article_id, pg_temp.ref('type_mouvement', 'ENTREE_ACHAT'), v_qte, v_cout,
+                        v_stock.quantite, v_stock.cmup, v_numero, v_reception, v_checker);
+            END IF;
+        END LOOP;
+
+        UPDATE commande_achat SET montant_total = (SELECT SUM(quantite_commandee * prix_unitaire)
+                                                   FROM ligne_commande_achat WHERE commande_id = v_commande)
+        WHERE id = v_commande;
+    END LOOP;
+END
+$dev$;
