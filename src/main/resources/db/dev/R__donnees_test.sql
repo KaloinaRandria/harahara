@@ -48,9 +48,11 @@ FROM (VALUES
         ('polyvalent', 'GESTIONNAIRE_STOCK'),
         ('maker',      'VENDEUR'),
         ('maker',      'ACHETEUR'),
+        ('maker',      'GESTIONNAIRE_STOCK'),
         ('maker',      'MAKER'),
         ('checker',    'VENDEUR'),
         ('checker',    'ACHETEUR'),
+        ('checker',    'GESTIONNAIRE_STOCK'),
         ('checker',    'CHECKER'),
         ('inactif',    'VENDEUR')
      ) AS a (username, code)
@@ -128,8 +130,8 @@ ON CONFLICT (prefixe, annee) DO UPDATE SET dernier = GREATEST(numerotation.derni
 -- Module Ventes : stock initial, prix de vente, clients, ventes
 -- =====================================================================
 
--- Stock initial (en unites de stock) au cout unitaire du moment. La fabrication n'existant
--- pas encore, le stock et le CMUP des produits finis viennent d'ici. Rejoue sans doublon.
+-- Stock initial (en unites de stock) au cout unitaire du moment, produits finis compris.
+-- Rejoue sans doublon.
 INSERT INTO stock (article_id, quantite, cmup)
 SELECT a.id, s.quantite, s.cout
 FROM (VALUES
@@ -415,6 +417,153 @@ BEGIN
         UPDATE commande_achat SET montant_total = (SELECT SUM(quantite_commandee * prix_unitaire)
                                                    FROM ligne_commande_achat WHERE commande_id = v_commande)
         WHERE id = v_commande;
+    END LOOP;
+END
+$dev$;
+
+-- =====================================================================
+-- Module Fabrication : ouvriers, nomenclatures et un ordre par statut utile
+--   DEV-F1 : brouillon de maker (5 beches)
+--   DEV-F2 : remise a valider (10 rateaux)
+--   DEV-F3 : en cours (8 beches), matieres sorties
+--   DEV-F4 : cloture a valider (6 rateaux dont 1 rate, 0,5 kg rendu)
+--   DEV-F5 : termine (10 beches), 1 kg de lame consomme en trop
+-- Saisis par maker, controles par checker. Les mouvements reproduisent
+-- OrdreFabricationService (sortie au CMUP fige, retour, entree au cout de revient).
+-- Repere de rejeu : l'observation de l'ordre.
+-- =====================================================================
+INSERT INTO ouvrier (nom, telephone, actif)
+SELECT o.nom, o.tel, o.actif
+FROM (VALUES
+        ('Rakoto Jean', '034 11 222 33', TRUE),
+        ('Randria Solo', '032 44 555 66', TRUE),
+        ('Ancien Forgeron', NULL, FALSE)
+     ) AS o (nom, tel, actif)
+WHERE NOT EXISTS (SELECT 1 FROM ouvrier x WHERE LOWER(x.nom) = LOWER(o.nom));
+
+INSERT INTO nomenclature (article_id, modifie_par_id)
+SELECT a.id, u.id FROM article a JOIN utilisateur u ON u.username = 'stock'
+WHERE a.reference IN ('ART-0003', 'ART-0008')
+ON CONFLICT (article_id) DO NOTHING;
+
+INSERT INTO ligne_nomenclature (nomenclature_id, article_id, quantite)
+SELECT n.id, m.id, l.quantite
+FROM (VALUES
+        ('ART-0003', 'ART-0001', 2),   ('ART-0003', 'ART-0002', 1), ('ART-0003', 'ART-0006', 2),
+        ('ART-0008', 'ART-0001', 1.5), ('ART-0008', 'ART-0002', 1), ('ART-0008', 'ART-0006', 2)
+     ) AS l (produit, matiere, quantite)
+JOIN article p      ON p.reference = l.produit
+JOIN nomenclature n ON n.article_id = p.id
+JOIN article m      ON m.reference = l.matiere
+-- recette deja remplie (ou modifiee a la main) : on n'y touche pas
+WHERE NOT EXISTS (SELECT 1 FROM ligne_nomenclature x WHERE x.nomenclature_id = n.id);
+
+-- Mouvement de fabrication comme StockService ; retourne le cout du mouvement (CMUP pour une sortie)
+CREATE OR REPLACE FUNCTION pg_temp.mouvement_of(p_article BIGINT, p_type TEXT, p_qte NUMERIC, p_cout NUMERIC,
+                                                p_ordre BIGINT, p_numero TEXT, p_utilisateur BIGINT) RETURNS NUMERIC AS $f$
+DECLARE
+    v_cout NUMERIC := p_cout;
+    v_stock RECORD;
+BEGIN
+    IF p_type = 'SORTIE_FABRICATION' THEN
+        UPDATE stock SET quantite = quantite - p_qte, date_maj = CURRENT_TIMESTAMP
+        WHERE article_id = p_article RETURNING quantite, cmup INTO v_stock;
+        v_cout := v_stock.cmup;
+    ELSE
+        UPDATE stock
+        SET cmup = ROUND((quantite * cmup + p_qte * v_cout) / (quantite + p_qte), 4),
+            quantite = quantite + p_qte, date_maj = CURRENT_TIMESTAMP
+        WHERE article_id = p_article RETURNING quantite, cmup INTO v_stock;
+    END IF;
+    INSERT INTO mouvement_stock (article_id, type_mouvement_id, quantite, cout_unitaire, quantite_apres, cmup_apres,
+                                 reference, ordre_fabrication_id, utilisateur_id)
+    VALUES (p_article, pg_temp.ref('type_mouvement', p_type), p_qte, v_cout, v_stock.quantite, v_stock.cmup,
+            p_numero, p_ordre, p_utilisateur);
+    RETURN v_cout;
+END
+$f$ LANGUAGE plpgsql;
+
+DO $dev$
+DECLARE
+    d RECORD;
+    l RECORD;
+    v_numero TEXT;
+    v_ordre BIGINT;
+    v_produit BIGINT;
+    v_matieres NUMERIC;
+    v_revient NUMERIC;
+    v_maker BIGINT := (SELECT id FROM utilisateur WHERE username = 'maker');
+    v_checker BIGINT := (SELECT id FROM utilisateur WHERE username = 'checker');
+BEGIN
+    -- lame : quantite remise si elle differe du besoin, puis quantite rendue
+    FOR d IN SELECT * FROM (VALUES
+            ('DEV-F1 Bêches, brouillon',          'ART-0003', 'Rakoto Jean',   5, 'BROUILLON',         NULL, 0,   NULL, NULL, NULL,  0),
+            ('DEV-F2 Râteaux, remise à valider',  'ART-0008', 'Randria Solo', 10, 'REMISE_A_VALIDER',  NULL, 0,   NULL, NULL, NULL,  1),
+            ('DEV-F3 Bêches en cours',            'ART-0003', 'Rakoto Jean',   8, 'EN_COURS',          17,   0,   NULL, NULL, NULL,  3),
+            ('DEV-F4 Râteaux, retour à contrôler','ART-0008', 'Randria Solo',  6, 'CLOTURE_A_VALIDER', 9.5,  0.5, 5,    1,    9000,  5),
+            ('DEV-F5 Bêches terminées',           'ART-0003', 'Rakoto Jean',  10, 'TERMINE',           22,   1,   10,   0,    20000, 8)
+         ) AS t (obs, produit, ouvrier, quantite, statut, lame_remise, lame_rendue, bonne, ratee, main_oeuvre, jours)
+    LOOP
+        CONTINUE WHEN EXISTS (SELECT 1 FROM ordre_fabrication WHERE observations = d.obs);
+        SELECT id INTO v_produit FROM article WHERE reference = d.produit;
+        -- base deja utilisee a la main et stock trop bas : l'exemple est ignore plutot que de bloquer le demarrage
+        CONTINUE WHEN EXISTS (
+            SELECT 1 FROM ligne_nomenclature ln
+            JOIN nomenclature n ON n.id = ln.nomenclature_id AND n.article_id = v_produit
+            LEFT JOIN stock s ON s.article_id = ln.article_id
+            WHERE COALESCE(s.quantite, 0) < ln.quantite * d.quantite + 5);
+
+        INSERT INTO numerotation (prefixe, annee, dernier)
+        VALUES ('OF', EXTRACT(YEAR FROM CURRENT_DATE - d.jours)::INT, 1)
+        ON CONFLICT (prefixe, annee) DO UPDATE SET dernier = numerotation.dernier + 1
+        RETURNING 'OF-' || annee || '-' || LPAD(dernier::TEXT, 4, '0') INTO v_numero;
+
+        INSERT INTO ordre_fabrication (numero, article_id, ouvrier_id, date_ordre, quantite_prevue, statut_id, observations,
+                                       cree_par_id, remise_validee_par_id, date_remise,
+                                       quantite_bonne, quantite_ratee, main_oeuvre, cloture_saisie_par_id, date_saisie_cloture)
+        SELECT v_numero, v_produit, o.id, CURRENT_DATE - d.jours, d.quantite, pg_temp.ref('statut_fabrication', 'BROUILLON'), d.obs,
+               v_maker, CASE WHEN d.lame_remise IS NOT NULL THEN v_checker END,
+               CASE WHEN d.lame_remise IS NOT NULL THEN CURRENT_TIMESTAMP END,
+               d.bonne, d.ratee, d.main_oeuvre, CASE WHEN d.bonne IS NOT NULL THEN v_maker END,
+               CASE WHEN d.bonne IS NOT NULL THEN CURRENT_TIMESTAMP END
+        FROM ouvrier o WHERE o.nom = d.ouvrier
+        RETURNING id INTO v_ordre;
+
+        INSERT INTO ligne_ordre_fabrication (ordre_id, article_id, quantite_par_unite, quantite_remise, quantite_rendue, motif_ecart_id)
+        SELECT v_ordre, ln.article_id, ln.quantite,
+               CASE WHEN a.reference = 'ART-0001' THEN COALESCE(d.lame_remise, ln.quantite * d.quantite) ELSE ln.quantite * d.quantite END,
+               CASE WHEN a.reference = 'ART-0001' THEN d.lame_rendue ELSE 0 END,
+               CASE WHEN a.reference = 'ART-0001' AND d.statut = 'TERMINE' THEN pg_temp.ref('motif_ecart', 'CHUTE_MATIERE') END
+        FROM ligne_nomenclature ln
+        JOIN nomenclature n ON n.id = ln.nomenclature_id AND n.article_id = v_produit
+        JOIN article a ON a.id = ln.article_id
+        ORDER BY ln.id;
+
+        IF d.lame_remise IS NOT NULL THEN
+            FOR l IN SELECT * FROM ligne_ordre_fabrication WHERE ordre_id = v_ordre ORDER BY article_id LOOP
+                UPDATE ligne_ordre_fabrication
+                SET cout_unitaire = pg_temp.mouvement_of(l.article_id, 'SORTIE_FABRICATION', l.quantite_remise, NULL,
+                                                         v_ordre, v_numero, v_checker)
+                WHERE id = l.id;
+            END LOOP;
+        END IF;
+
+        IF d.statut = 'TERMINE' THEN
+            FOR l IN SELECT * FROM ligne_ordre_fabrication WHERE ordre_id = v_ordre AND quantite_rendue > 0 ORDER BY article_id LOOP
+                PERFORM pg_temp.mouvement_of(l.article_id, 'RETOUR_MATIERE', l.quantite_rendue, l.cout_unitaire,
+                                             v_ordre, v_numero, v_checker);
+            END LOOP;
+            SELECT SUM((quantite_remise - quantite_rendue) * cout_unitaire) INTO v_matieres
+            FROM ligne_ordre_fabrication WHERE ordre_id = v_ordre;
+            v_revient := ROUND((v_matieres + d.main_oeuvre) / d.bonne, 4);
+            PERFORM pg_temp.mouvement_of(v_produit, 'ENTREE_FABRICATION', d.bonne, v_revient, v_ordre, v_numero, v_checker);
+            UPDATE ordre_fabrication
+            SET cout_matieres = ROUND(v_matieres, 2), cout_revient_unitaire = v_revient,
+                cloture_validee_par_id = v_checker, date_cloture = CURRENT_TIMESTAMP
+            WHERE id = v_ordre;
+        END IF;
+
+        UPDATE ordre_fabrication SET statut_id = pg_temp.ref('statut_fabrication', d.statut) WHERE id = v_ordre;
     END LOOP;
 END
 $dev$;

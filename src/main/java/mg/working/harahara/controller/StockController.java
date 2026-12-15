@@ -14,7 +14,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 
 /**
  * Consultation du stock (lecture seule) : vues stock/stock-liste et stock-mouvements.
- * Le stock ne bouge que par les documents valides (receptions, ventes, avoirs, puis fabrication...).
+ * Le stock ne bouge que par les documents valides (receptions, ventes, avoirs, fabrication, puis inventaires).
  */
 @Controller
 @RequestMapping("/stock")

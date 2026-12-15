@@ -67,7 +67,28 @@
             </ul>
         </th:block>
 
-        <!-- Section Fabrication : ajoutee avec son module -->
+        <th:block sec:authorize="hasAnyRole('ADMIN','GESTIONNAIRE_STOCK')">
+            <div class="titre-section">Fabrication</div>
+            <ul class="nav flex-column">
+                <li>
+                    <a class="nav-link d-flex align-items-center" th:href="@{/fabrication/ordres}"
+                       th:classappend="${#strings.startsWith(urlCourante, '/fabrication/ordres')} ? 'active'">
+                        <i class="bi bi-hammer"></i> Ordres
+                        <span th:if="${fabricationsAValider > 0}" class="badge rounded-pill text-bg-warning ms-auto"
+                              th:text="${fabricationsAValider}" title="Ordres à valider">1</span></a>
+                </li>
+                <li>
+                    <a class="nav-link" th:href="@{/fabrication/nomenclatures}"
+                       th:classappend="${#strings.startsWith(urlCourante, '/fabrication/nomenclatures')} ? 'active'">
+                        <i class="bi bi-diagram-3"></i> Nomenclatures</a>
+                </li>
+                <li>
+                    <a class="nav-link" th:href="@{/fabrication/ouvriers}"
+                       th:classappend="${#strings.startsWith(urlCourante, '/fabrication/ouvriers')} ? 'active'">
+                        <i class="bi bi-person-gear"></i> Ouvriers</a>
+                </li>
+            </ul>
+        </th:block>
 
         <th:block sec:authorize="hasAnyRole('ADMIN','VENDEUR','ACHETEUR','GESTIONNAIRE_STOCK')">
             <div class="titre-section">Ventes &amp; stock</div>
