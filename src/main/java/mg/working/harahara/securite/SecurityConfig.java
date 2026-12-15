@@ -18,9 +18,12 @@ public class SecurityConfig {
             .authorizeHttpRequests(auth -> auth
                 // Ressources publiques
                 .requestMatchers("/login", "/webjars/**", "/css/**", "/js/**", "/images/**", "/favicon.ico", "/error").permitAll()
-                // Acces par module (les regles de la fabrication s'ajouteront ici avec son module)
+                // Acces par module
                 // Receptions : saisie (MAKER) et controle (CHECKER) filtres par @PreAuthorize
                 .requestMatchers("/achats/**").hasAnyRole("ADMIN", "ACHETEUR")
+                // Fabrication (ordres, nomenclatures, ouvriers) : saisie (MAKER) et controle (CHECKER)
+                // des ordres filtres par @PreAuthorize
+                .requestMatchers("/fabrication/**").hasAnyRole("ADMIN", "GESTIONNAIRE_STOCK")
                 // Ventes et clients ; l'approbation des ventes hors regles est reservee aux
                 // CHECKER / ADMIN par @PreAuthorize dans VenteController
                 .requestMatchers("/ventes/**", "/clients/**").hasAnyRole("ADMIN", "VENDEUR")

@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="fr"
+      xmlns:th="http://www.thymeleaf.org"
+      xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout}">
+<head>
+    <title th:text="'Retour ' + ${ordre.numero}">Retour</title>
+</head>
+<body>
+<h1 layout:fragment="titre-page" class="h5 mb-0" th:text="'Retour de l\'ouvrier : ' + ${ordre.numero}">Retour</h1>
+
+<main layout:fragment="content">
+<form th:action="@{/fabrication/ordres/{id}/cloture(id=${ordre.id})}" th:object="${form}" method="post" novalidate id="form-cloture">
+    <input type="hidden" th:field="*{version}">
+
+    <div th:if="${#fields.hasGlobalErrors()}" class="alert alert-danger">
+        <p th:each="e : ${#fields.globalErrors()}" th:text="${e}" class="mb-0">Erreur</p>
+    </div>
+    <div th:if="${ordre.motifRefus != null}" class="alert alert-danger">
+        <strong><i class="bi bi-x-octagon"></i> Refusé par <span th:text="${ordre.refusePar?.nomComplet}">contrôleur</span> :</strong>
+        <span th:text="${ordre.motifRefus}">motif</span>
+    </div>
+
+    <div class="card border-0 shadow-sm mb-3">
+        <div class="card-body">
+            <div class="d-flex flex-wrap justify-content-between mb-3">
+                <h2 class="h6 mb-0">Produits rendus</h2>
+                <span class="small text-muted">
+                    <strong th:text="${ordre.article.designation}">Bêche</strong> —
+                    <span th:text="${@nombres.qte(ordre.quantitePrevue)}">10</span> prévu(s) —
+                    <span th:text="${ordre.ouvrier.nom}">Ouvrier</span>
+                </span>
+            </div>
+            <div class="row g-3">
+                <div class="col-sm-6 col-md-3">
+                    <label for="quantiteBonne" class="form-label">Quantité bonne <span class="text-danger">*</span></label>
+                    <input type="number" step="0.001" min="0" th:field="*{quantiteBonne}" class="form-control text-end"
+                           th:classappend="${#fields.hasErrors('quantiteBonne')} ? 'is-invalid'">
+                    <div class="invalid-feedback" th:errors="*{quantiteBonne}">Erreur</div>
+                    <div class="form-text">Entre en stock</div>
+                </div>
+                <div class="col-sm-6 col-md-3">
+                    <label for="quantiteRatee" class="form-label">Quantité ratée</label>
+                    <input type="number" step="0.001" min="0" th:field="*{quantiteRatee}" class="form-control text-end"
+                           th:classappend="${#fields.hasErrors('quantiteRatee')} ? 'is-invalid'">
+                    <div class="invalid-feedback" th:errors="*{quantiteRatee}">Erreur</div>
+                    <div class="form-text">N'entre pas en stock</div>
+                </div>
+                <div class="col-sm-6 col-md-3">
+                    <label for="mainOeuvre" class="form-label">Main d'œuvre</label>
+                    <div class="input-group has-validation">
+                        <input type="number" step="0.01" min="0" th:field="*{mainOeuvre}" class="form-control text-end" placeholder="0"
+                               th:classappend="${#fields.hasErrors('mainOeuvre')} ? 'is-invalid'">
+                        <span class="input-group-text">MGA</span>
+                        <div class="invalid-feedback" th:errors="*{mainOeuvre}">Erreur</div>
+                    </div>
+                    <div class="form-text">Total pour l'ordre</div>
+                </div>
+                <div class="col-sm-6 col-md-3">
+                    <label for="observations" class="form-label">Observations</label>
+                    <input type="text" th:field="*{observations}" class="form-control" maxlength="2000"
+                           th:classappend="${#fields.hasErrors('observations')} ? 'is-invalid'">
+                    <div class="invalid-feedback" th:errors="*{observations}">Erreur</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card border-0 shadow-sm mb-3">
+        <div class="card-body">
+            <h2 class="h6 mb-1">Matières</h2>
+            <p class="small text-muted mb-3">
+                Écart = consommé (remis − rendu) − besoin de la recette pour les pièces fabriquées, bonnes et ratées.
+                Tout écart demande un motif.
+            </p>
+            <div class="table-responsive">
+                <table class="table align-middle mb-0">
+                    <thead class="table-light">
+                    <tr>
+                        <th style="min-width:180px">Matière</th>
+                        <th class="text-end">Remis</th>
+                        <th style="min-width:190px" class="text-end">Rendu</th>
+                        <th class="text-end">Consommé</th>
+                        <th class="text-end">Recette</th>
+                        <th class="text-end">Écart</th>
+                        <th style="min-width:200px">Motif de l'écart</th>
+                        <th style="min-width:170px">Commentaire</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    <tr th:each="l, it : *{lignes}" th:with="lo=${lignesOrdre.get(l.ligneId)}" th:if="${lignesOrdre.containsKey(l.ligneId)}" class="ligne"
+                        th:attr="data-remise=${lo.quantiteRemise}, data-par-unite=${lo.quantiteParUnite}, data-cout=${lo.coutUnitaire}">
+                        <td><input type="hidden" th:field="*{lignes[__${it.index}__].ligneId}">
+                            <code th:text="${lo.article.reference}">ART</code> <span th:text="${lo.article.designation}">Lame</span></td>
+                        <td class="text-end" th:text="${@nombres.qte(lo.quantiteRemise)}">22</td>
+                        <td>
+                            <div class="input-group input-group-sm has-validation">
+                                <input type="number" step="0.001" min="0" th:max="${lo.quantiteRemise}"
+                                       th:field="*{lignes[__${it.index}__].quantiteRendue}" class="form-control text-end champ-rendue"
+                                       th:aria-label="'Quantité rendue ' + ${lo.article.designation}"
+                                       th:classappend="${#fields.hasErrors('lignes[__${it.index}__].quantiteRendue')} ? 'is-invalid'">
+                                <span class="input-group-text" th:text="${lo.article.unite.libelle}">kg</span>
+                                <div class="invalid-feedback" th:errors="*{lignes[__${it.index}__].quantiteRendue}">Erreur</div>
+                            </div>
+                        </td>
+                        <td class="text-end consomme">21</td>
+                        <td class="text-end text-muted theorique">20</td>
+                        <td class="text-end fw-semibold ecart">+1</td>
+                        <td>
+                            <select th:field="*{lignes[__${it.index}__].motifId}" class="form-select form-select-sm champ-motif"
+                                    th:aria-label="'Motif de l\'écart ' + ${lo.article.designation}"
+                                    th:classappend="${#fields.hasErrors('lignes[__${it.index}__].motifId')} ? 'is-invalid'">
+                                <option value="">— Choisir —</option>
+                                <option th:each="m : ${motifs}" th:value="${m.id}" th:text="${m.libelle}">Motif</option>
+                            </select>
+                            <div class="invalid-feedback" th:errors="*{lignes[__${it.index}__].motifId}">Erreur</div>
+                        </td>
+                        <td>
+                            <input type="text" th:field="*{lignes[__${it.index}__].commentaire}" class="form-control form-control-sm" maxlength="255"
+                                   th:aria-label="'Commentaire ' + ${lo.article.designation}"
+                                   th:classappend="${#fields.hasErrors('lignes[__${it.index}__].commentaire')} ? 'is-invalid'">
+                            <div class="invalid-feedback" th:errors="*{lignes[__${it.index}__].commentaire}">Erreur</div>
+                        </td>
+                    </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div class="card border-0 shadow-sm mb-3">
+        <div class="card-body d-flex flex-wrap gap-4">
+            <div><div class="small text-muted">Matières consommées</div><div class="fw-semibold"><span id="cout-matieres">0</span> MGA</div></div>
+            <div><div class="small text-muted">Main d'œuvre</div><div class="fw-semibold"><span id="cout-mo">0</span> MGA</div></div>
+            <div><div class="small text-muted">Coût total</div><div class="fw-semibold"><span id="cout-total">0</span> MGA</div></div>
+            <div class="ms-md-auto text-md-end"><div class="small text-muted">Coût de revient d'une pièce bonne</div>
+                <div class="fs-5 fw-semibold" id="cout-revient">—</div></div>
+        </div>
+    </div>
+
+    <div class="d-flex flex-wrap align-items-center gap-2">
+        <button type="submit" class="btn btn-primary"><i class="bi bi-send"></i> Envoyer en contrôle</button>
+        <a th:href="@{/fabrication/ordres/{id}(id=${ordre.id})}" class="btn btn-outline-secondary">Annuler</a>
+        <span class="small text-muted ms-2"><i class="bi bi-shield-check"></i>
+            Le stock ne bougera qu'après validation par une autre personne.</span>
+    </div>
+</form>
+
+<script th:src="@{/js/of-cloture.js}"></script>
+</main>
+</body>
+</html>
