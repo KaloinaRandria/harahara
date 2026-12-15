@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="fr"
+      xmlns:th="http://www.thymeleaf.org"
+      xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout}">
+<head>
+    <title th:text="${reception == null} ? 'Nouvelle réception' : 'Modifier ' + ${reception.numero}">Réception</title>
+</head>
+<body>
+<h1 layout:fragment="titre-page" class="h5 mb-0"
+    th:text="${reception == null} ? 'Réception de la commande ' + ${commande.numero} : 'Modifier la réception ' + ${reception.numero}">Réception</h1>
+
+<main layout:fragment="content">
+<form th:action="@{/achats/receptions/enregistrer}" th:object="${form}" method="post" novalidate id="form-reception">
+    <input type="hidden" th:field="*{id}">
+    <input type="hidden" th:field="*{version}">
+    <input type="hidden" th:field="*{commandeId}">
+
+    <div th:if="${#fields.hasGlobalErrors()}" class="alert alert-danger">
+        <p th:each="e : ${#fields.globalErrors()}" th:text="${e}" class="mb-0">Erreur</p>
+    </div>
+    <div th:if="${reception != null and reception.motifRejet != null}" class="alert alert-danger">
+        <strong><i class="bi bi-x-octagon"></i> Rejetée par
+            <span th:text="${reception.validePar?.nomComplet}">contrôleur</span> :</strong>
+        <span th:text="${reception.motifRejet}">motif</span>
+        <div class="small">Corrigez puis enregistrez : la réception repartira en validation.</div>
+    </div>
+
+    <!-- ===== Arrivage ===== -->
+    <div class="card border-0 shadow-sm mb-3">
+        <div class="card-body">
+            <div class="d-flex flex-wrap justify-content-between mb-3">
+                <h2 class="h6 mb-0">Arrivage</h2>
+                <span class="small text-muted">
+                    Commande <strong th:text="${commande.numero}">CA</strong>
+                    du <span th:text="${#temporals.format(commande.dateCommande, 'dd/MM/yyyy')}">date</span>
+                    — <span th:text="${commande.fournisseur.nom}">Fournisseur</span>
+                </span>
+            </div>
+            <div class="row g-3">
+                <div class="col-sm-5 col-md-3">
+                    <label for="dateReception" class="form-label">Date de réception <span class="text-danger">*</span></label>
+                    <input type="date" th:field="*{dateReception}" class="form-control"
+                           th:classappend="${#fields.hasErrors('dateReception')} ? 'is-invalid'">
+                    <div class="invalid-feedback" th:errors="*{dateReception}">Erreur</div>
+                </div>
+                <div class="col-sm-7 col-md-9">
+                    <label for="observations" class="form-label">Observations</label>
+                    <input type="text" th:field="*{observations}" class="form-control" maxlength="2000"
+                           th:classappend="${#fields.hasErrors('observations')} ? 'is-invalid'"
+                           placeholder="N° du bon de livraison, remarques…">
+                    <div class="invalid-feedback" th:errors="*{observations}">Erreur</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===== Quantites ===== -->
+    <div class="card border-0 shadow-sm mb-3">
+        <div class="card-body">
+            <h2 class="h6 mb-1">Quantités réellement arrivées</h2>
+            <p class="small text-muted mb-3">
+                Corrigez avec ce qui est vraiment arrivé. « Reçue » = en bon état, entre en stock.
+                « Refusée » = abîmée ou paquet incomplet : elle n'entre pas en stock et reste à recevoir.
+            </p>
+            <div class="table-responsive">
+                <table class="table align-middle mb-0" id="table-lignes">
+                    <thead class="table-light">
+                    <tr>
+                        <th style="min-width:200px">Article</th>
+                        <th class="text-end">Commandé</th>
+                        <th class="text-end">Reste attendu</th>
+                        <th style="min-width:180px">Reçue</th>
+                        <th style="min-width:180px">Refusée</th>
+                        <th style="min-width:180px">Commentaire</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    <tr th:each="l, it : *{lignes}" th:with="lc=${lignesCommande.get(l.ligneCommandeId)}" th:if="${lignesCommande.containsKey(l.ligneCommandeId)}" class="ligne"
+                        th:attr="data-contenance=${lc.quantiteParUnite}, data-conditionne=${lc.conditionnee}, data-unite-stock=${lc.article.unite.libelle}">
+                        <td>
+                            <input type="hidden" th:field="*{lignes[__${it.index}__].ligneCommandeId}">
+                            <code th:text="${lc.article.reference}">ART</code> <span th:text="${lc.article.designation}">Désignation</span>
+                            <div th:if="${lc.conditionnee}" class="small text-muted"
+                                 th:text="${lc.uniteCommande.libelle} + ' de ' + ${@nombres.qte(lc.quantiteParUnite)} + ' ' + ${#strings.toLowerCase(lc.article.unite.libelle)} + '(s)'">Paquet de 100 pièce(s)</div>
+                        </td>
+                        <td class="text-end" th:text="${@nombres.qte(lc.quantiteCommandee)}">10</td>
+                        <td class="text-end fw-semibold" th:text="${@nombres.qte(lc.quantiteRestante)}">10</td>
+                        <td>
+                            <div class="input-group input-group-sm has-validation">
+                                <input type="number" min="0" th:attr="step=${lc.conditionnee} ? '1' : '0.001', max=${lc.quantiteRestante}"
+                                       th:field="*{lignes[__${it.index}__].quantiteRecue}" class="form-control text-end champ-recue"
+                                       th:aria-label="'Quantité reçue ' + ${lc.article.designation}"
+                                       th:classappend="${#fields.hasErrors('lignes[__${it.index}__].quantiteRecue')} ? 'is-invalid'">
+                                <span class="input-group-text" th:text="${lc.uniteCommande.libelle}">Paquet</span>
+                                <div class="invalid-feedback" th:errors="*{lignes[__${it.index}__].quantiteRecue}">Erreur</div>
+                            </div>
+                            <div class="form-text text-end conversion-ligne"></div>
+                        </td>
+                        <td>
+                            <div class="input-group input-group-sm has-validation">
+                                <input type="number" min="0" th:attr="step=${lc.conditionnee} ? '1' : '0.001'"
+                                       th:field="*{lignes[__${it.index}__].quantiteRefusee}" class="form-control text-end"
+                                       th:aria-label="'Quantité refusée ' + ${lc.article.designation}"
+                                       th:classappend="${#fields.hasErrors('lignes[__${it.index}__].quantiteRefusee')} ? 'is-invalid'">
+                                <span class="input-group-text" th:text="${lc.uniteCommande.libelle}">Paquet</span>
+                                <div class="invalid-feedback" th:errors="*{lignes[__${it.index}__].quantiteRefusee}">Erreur</div>
+                            </div>
+                        </td>
+                        <td>
+                            <input type="text" th:field="*{lignes[__${it.index}__].commentaire}" class="form-control form-control-sm"
+                                   th:aria-label="'Commentaire ' + ${lc.article.designation}"
+                                   placeholder="ex. 1 paquet déchiré" maxlength="255">
+                        </td>
+                    </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div class="d-flex flex-wrap align-items-center gap-2">
+        <button type="submit" class="btn btn-primary"><i class="bi bi-check-lg"></i> Enregistrer la réception</button>
+        <a th:href="${reception == null} ? @{/achats/commandes/{id}(id=${commande.id})} : @{/achats/receptions/{id}(id=${reception.id})}"
+           class="btn btn-outline-secondary">Annuler</a>
+        <span class="small text-muted ms-2"><i class="bi bi-shield-check"></i>
+            Le stock ne bougera qu'après validation par une autre personne.</span>
+    </div>
+</form>
+
+<script th:src="@{/js/br-saisie.js}"></script>
+</main>
+</body>
+</html>

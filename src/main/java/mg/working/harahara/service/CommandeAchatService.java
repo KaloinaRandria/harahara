@@ -16,6 +16,7 @@ import mg.working.harahara.repository.ArticleRepository;
 import mg.working.harahara.repository.CommandeAchatRepository;
 import mg.working.harahara.repository.CommandeAchatSpecifications;
 import mg.working.harahara.repository.FournisseurRepository;
+import mg.working.harahara.repository.ReceptionRepository;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -47,6 +48,7 @@ public class CommandeAchatService {
     private final CommandeAchatRepository commandeRepository;
     private final FournisseurRepository fournisseurRepository;
     private final ArticleRepository articleRepository;
+    private final ReceptionRepository receptionRepository;
     private final UtilisateurConnecteService utilisateurConnecte;
     private final NumerotationService numerotationService;
 
@@ -62,6 +64,16 @@ public class CommandeAchatService {
     public CommandeAchat trouverAvecDetails(Long id) {
         return commandeRepository.findAvecDetails(id)
                 .orElseThrow(() -> new ElementIntrouvableException("Commande", id));
+    }
+
+    /** Modifiable : brouillon ou commandee, et aucune reception saisie (meme non validee). */
+    public boolean estModifiable(CommandeAchat commande) {
+        return commande.isModifiable() && !receptionRepository.existsByCommandeId(commande.getId());
+    }
+
+    /** Annulable : rien n'est entre en stock et aucune reception n'attend de controle ou de correction. */
+    public boolean estAnnulable(CommandeAchat commande) {
+        return commande.isModifiable() && !receptionRepository.existeEnAttente(commande.getId());
     }
 
     /** Pre-remplit le formulaire de modification a partir de la commande. */
@@ -96,10 +108,14 @@ public class CommandeAchatService {
 
     @Transactional
     public CommandeAchat modifier(Long id, CommandeAchatForm form) {
-        CommandeAchat commande = trouverAvecDetails(id);
+        CommandeAchat commande = verrouiller(id);
         if (!commande.isModifiable()) {
             throw new RegleMetierException("La commande " + commande.getNumero() + " ("
                     + commande.getStatut().getLibelle() + ") n'est plus modifiable.");
+        }
+        if (!estModifiable(commande)) {
+            throw new RegleMetierException("La commande " + commande.getNumero()
+                    + " n'est plus modifiable : une réception a déjà été saisie.");
         }
         if (form.getVersion() != null && !form.getVersion().equals(commande.getVersion())) {
             throw new RegleMetierException("La commande a été modifiée par un autre utilisateur pendant votre saisie. "
@@ -126,10 +142,11 @@ public class CommandeAchatService {
     /** BROUILLON ou COMMANDEE, rien recu -> ANNULEE. */
     @Transactional
     public CommandeAchat annuler(Long id) {
-        CommandeAchat commande = trouverAvecDetails(id);
+        CommandeAchat commande = verrouiller(id);
         if (!commande.isModifiable()) {
             throw new RegleMetierException("La commande " + commande.getNumero() + " ne peut plus être annulée.");
         }
+        verifierAucuneReceptionEnAttente(commande, "annulée");
         commande.setStatut(StatutCommande.ANNULEE);
         return commande;
     }
@@ -140,12 +157,26 @@ public class CommandeAchatService {
      */
     @Transactional
     public CommandeAchat cloturer(Long id) {
-        CommandeAchat commande = trouverAvecDetails(id);
+        CommandeAchat commande = verrouiller(id);
         if (commande.getStatut() != StatutCommande.PARTIELLEMENT_RECUE) {
             throw new RegleMetierException("Seule une commande partiellement reçue peut être clôturée.");
         }
+        verifierAucuneReceptionEnAttente(commande, "clôturée");
         commande.setStatut(StatutCommande.CLOTUREE);
         return commande;
+    }
+
+    /** Verrouille la commande puis la charge : une reception ne peut pas etre saisie ou validee en meme temps. */
+    private CommandeAchat verrouiller(Long id) {
+        commandeRepository.findPourMiseAJour(id);
+        return trouverAvecDetails(id);
+    }
+
+    private void verifierAucuneReceptionEnAttente(CommandeAchat commande, String action) {
+        if (receptionRepository.existeEnAttente(commande.getId())) {
+            throw new RegleMetierException("La commande " + commande.getNumero() + " ne peut pas être " + action
+                    + " : une réception attend une validation ou une correction.");
+        }
     }
 
     // ===================== Regles de saisie =====================

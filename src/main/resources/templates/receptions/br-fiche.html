@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="fr"
+      xmlns:th="http://www.thymeleaf.org"
+      xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      xmlns:sec="http://www.thymeleaf.org/extras/spring-security"
+      layout:decorate="~{layout}">
+<head>
+    <title th:text="${reception.numero}">Réception</title>
+</head>
+<body>
+<h1 layout:fragment="titre-page" class="h5 mb-0">
+    <a th:href="@{/achats/receptions}" class="text-decoration-none text-muted">Réceptions</a>
+    <i class="bi bi-chevron-right small text-muted"></i>
+    <span th:text="${reception.numero}">BR-2026-0001</span>
+</h1>
+
+<main layout:fragment="content"
+      th:with="r=${reception}, auteur=${#strings.equalsIgnoreCase(#authentication.name, reception.saisiPar.username)}">
+    <div th:replace="~{fragments/commun :: alertes}"></div>
+
+    <!-- ===== En-tete + actions ===== -->
+    <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
+        <div>
+            <h2 class="h4 mb-1">
+                <span th:text="${r.numero}">BR</span>
+                <span class="badge fs-6 align-middle" th:classappend="'text-bg-' + ${r.statut.couleur}"
+                      th:text="${r.statut.libelle}">Statut</span>
+            </h2>
+            <div class="text-muted small">
+                Commande <a th:href="@{/achats/commandes/{id}(id=${r.commande.id})}" th:text="${r.commande.numero}">CA</a>
+                — <span th:text="${r.commande.fournisseur.nom}">Fournisseur</span>
+            </div>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            <!-- Auteur de la saisie : corriger / supprimer tant que non validee -->
+            <th:block th:if="${r.modifiable and auteur}">
+                <th:block sec:authorize="hasAnyRole('ADMIN','MAKER')">
+                    <a th:href="@{/achats/receptions/{id}/modifier(id=${r.id})}" class="btn btn-outline-primary">
+                        <i class="bi bi-pencil"></i> Modifier</a>
+                    <form th:action="@{/achats/receptions/{id}/supprimer(id=${r.id})}" method="post"
+                          data-confirmation-titre="Supprimer la réception"
+                          data-confirmation="Cette réception sera supprimée définitivement. Le stock n'a pas encore été touché."
+                          data-confirmation-bouton="Supprimer" data-confirmation-style="danger">
+                        <button type="submit" class="btn btn-outline-danger"><i class="bi bi-trash"></i> Supprimer</button>
+                    </form>
+                </th:block>
+            </th:block>
+            <!-- Controleur (autre personne) : valider / rejeter -->
+            <th:block th:if="${r.statut.name() == 'A_VALIDER' and !auteur}">
+                <th:block sec:authorize="hasAnyRole('ADMIN','CHECKER')">
+                    <button type="button" class="btn btn-outline-danger" data-bs-toggle="modal" data-bs-target="#modal-rejet">
+                        <i class="bi bi-x-circle"></i> Rejeter</button>
+                    <form th:action="@{/achats/receptions/{id}/valider(id=${r.id})}" method="post"
+                          data-confirmation-titre="Valider la réception"
+                          data-confirmation="Les quantités reçues vont entrer en stock et la commande sera mise à jour. Cette opération est définitive."
+                          data-confirmation-bouton="Valider" data-confirmation-style="success">
+                        <button type="submit" class="btn btn-success"><i class="bi bi-check2-circle"></i> Valider</button>
+                    </form>
+                </th:block>
+            </th:block>
+        </div>
+    </div>
+
+    <!-- ===== Etat du controle ===== -->
+    <div th:if="${r.statut.name() == 'A_VALIDER' and auteur}" class="alert alert-warning">
+        <i class="bi bi-hourglass-split"></i>
+        Vous avez saisi cette réception : elle doit être validée par <strong>une autre personne</strong>.
+    </div>
+    <div th:if="${r.statut.name() == 'REJETEE'}" class="alert alert-danger">
+        <i class="bi bi-x-octagon"></i> Motif du rejet : <strong th:text="${r.motifRejet}">motif</strong>
+        <div class="small" th:if="${auteur}">Corrigez la saisie (bouton « Modifier ») : elle repartira en validation.</div>
+    </div>
+
+    <div class="row g-3 mb-3">
+        <div class="col-md-6">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-body small">
+                    <h3 class="h6">Arrivage</h3>
+                    <dl class="row mb-0">
+                        <dt class="col-5 fw-normal text-muted">Date de réception</dt>
+                        <dd class="col-7 mb-1" th:text="${#temporals.format(r.dateReception, 'dd/MM/yyyy')}">date</dd>
+                        <dt class="col-5 fw-normal text-muted" th:text="'Valeur reçue' + ${ht}">Valeur reçue</dt>
+                        <dd class="col-7 mb-1 fw-semibold"
+                            th:text="${#numbers.formatDecimal(r.valeurRecue, 1, 'WHITESPACE', 2, 'COMMA')} + ' MGA'">0</dd>
+                    </dl>
+                    <p class="mt-2 mb-0" th:if="${r.observations}">
+                        <i class="bi bi-chat-left-text text-muted"></i> <span th:text="${r.observations}">obs</span></p>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-6">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-body small">
+                    <h3 class="h6">Suivi</h3>
+                    <dl class="row mb-0">
+                        <dt class="col-5 fw-normal text-muted">Saisie par</dt>
+                        <dd class="col-7 mb-1"><span th:text="${r.saisiPar.nomComplet}">X</span>,
+                            <span th:text="${#temporals.format(r.dateSaisie, 'dd/MM/yyyy HH:mm')}">date</span></dd>
+                        <dt class="col-5 fw-normal text-muted"
+                            th:text="${r.statut.name() == 'REJETEE'} ? 'Rejetée par' : 'Validée par'">Validée par</dt>
+                        <dd class="col-7 mb-1" th:if="${r.validePar != null}"><span th:text="${r.validePar.nomComplet}">X</span>,
+                            <span th:text="${#temporals.format(r.dateValidation, 'dd/MM/yyyy HH:mm')}">date</span></dd>
+                        <dd class="col-7 mb-1 text-muted" th:if="${r.validePar == null}">En attente</dd>
+                    </dl>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===== Lignes ===== -->
+    <div class="card border-0 shadow-sm">
+        <div class="table-responsive">
+            <table class="table align-middle mb-0">
+                <thead class="table-light">
+                <tr>
+                    <th style="min-width:200px">Article</th>
+                    <th class="text-end">Reçue</th>
+                    <th class="text-end">Refusée</th>
+                    <th class="text-end" th:text="${r.statut.name() == 'VALIDEE'} ? 'Entré en stock' : 'Entrera en stock'">Entré en stock</th>
+                    <th class="text-end" th:text="'Coût par unité de stock' + ${ht}">Coût</th>
+                    <th class="text-end" th:text="'Valeur' + ${ht}">Valeur</th>
+                    <th>Commentaire</th>
+                </tr>
+                </thead>
+                <tbody>
+                <tr th:each="l : ${r.lignes}" th:with="lc=${l.ligneCommande}">
+                    <td><code th:text="${lc.article.reference}">ART</code>
+                        <span th:text="${lc.article.designation}">Désignation</span></td>
+                    <td class="text-end fw-semibold text-nowrap">
+                        <span th:text="${@nombres.qte(l.quantiteRecue)}">3</span>
+                        <small class="text-muted fw-normal" th:text="${lc.uniteCommande.libelle}">Paquet</small>
+                    </td>
+                    <td class="text-end" th:classappend="${l.quantiteRefusee.signum() > 0} ? 'text-danger fw-semibold'"
+                        th:text="${@nombres.qte(l.quantiteRefusee)}">0</td>
+                    <td class="text-end text-nowrap">
+                        <span th:text="${@nombres.qte(l.quantiteEnStock)}">300</span>
+                        <small class="text-muted" th:text="${lc.article.unite.libelle}">Pièce</small>
+                    </td>
+                    <td class="text-end text-nowrap" th:text="${#numbers.formatDecimal(l.coutUnitaireStock, 1, 'WHITESPACE', 2, 'COMMA')}">120,00</td>
+                    <td class="text-end text-nowrap" th:text="${#numbers.formatDecimal(l.valeurRecue, 1, 'WHITESPACE', 2, 'COMMA')}">0</td>
+                    <td class="small" th:text="${l.commentaire}">commentaire</td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- ===== Fenetre de rejet ===== -->
+    <div th:if="${r.statut.name() == 'A_VALIDER' and !auteur}" class="modal fade" id="modal-rejet" tabindex="-1"
+         aria-labelledby="titre-rejet" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <form class="modal-content border-0 shadow" th:action="@{/achats/receptions/{id}/rejeter(id=${r.id})}" method="post">
+                <div class="modal-header border-0 pb-0">
+                    <h5 class="modal-title" id="titre-rejet"><i class="bi bi-x-octagon text-danger"></i> Rejeter la réception</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fermer"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="small text-muted">La réception retourne à son auteur, avec votre motif. Le stock ne change pas.</p>
+                    <label for="motif" class="form-label">Motif du rejet <span class="text-danger">*</span></label>
+                    <textarea id="motif" name="motif" class="form-control" rows="3" maxlength="1000" required></textarea>
+                </div>
+                <div class="modal-footer border-0 pt-0">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Annuler</button>
+                    <button type="submit" class="btn btn-danger">Rejeter</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</main>
+</body>
+</html>

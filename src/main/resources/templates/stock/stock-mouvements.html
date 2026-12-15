@@ -75,7 +75,11 @@
                             <a sec:authorize="hasAnyRole('ADMIN','VENDEUR')" th:href="@{/ventes/{id}(id=${m.vente.id})}" th:text="${m.reference}">FV</a>
                             <span sec:authorize="!hasAnyRole('ADMIN','VENDEUR')" th:text="${m.reference}">FV</span>
                         </th:block>
-                        <span th:if="${m.vente == null}" th:text="${m.reference}">ref</span>
+                        <th:block th:if="${m.reception != null}">
+                            <a sec:authorize="hasAnyRole('ADMIN','ACHETEUR')" th:href="@{/achats/receptions/{id}(id=${m.reception.id})}" th:text="${m.reference}">BR</a>
+                            <span sec:authorize="!hasAnyRole('ADMIN','ACHETEUR')" th:text="${m.reference}">BR</span>
+                        </th:block>
+                        <span th:if="${m.vente == null and m.reception == null}" th:text="${m.reference}">ref</span>
                     </td>
                     <td class="text-end fw-semibold text-nowrap" th:classappend="${m.type.entree} ? 'text-success' : 'text-danger'"
                         th:text="(${m.type.entree} ? '+' : '−') + ${@nombres.qte(m.quantite)}">+10</td>

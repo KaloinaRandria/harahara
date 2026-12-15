@@ -14,6 +14,8 @@ import java.time.LocalDate;
 public class NumerotationService {
 
     public static final String COMMANDE_ACHAT = "CA";
+    /** Bon de reception (BR-2026-0001). */
+    public static final String RECEPTION = "BR";
     /** Facture de vente, attribuee a la validation uniquement. */
     public static final String FACTURE = "FV";
     /** Avoir sur facture (AV-2026-0001). */

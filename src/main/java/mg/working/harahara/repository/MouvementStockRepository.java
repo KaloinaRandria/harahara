@@ -8,6 +8,6 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface MouvementStockRepository extends JpaRepository<MouvementStock, Long> {
 
-    @EntityGraph(type = EntityGraph.EntityGraphType.LOAD, attributePaths = {"utilisateur", "vente"})
+    @EntityGraph(type = EntityGraph.EntityGraphType.LOAD, attributePaths = {"utilisateur", "vente", "reception"})
     Page<MouvementStock> findByArticleId(Long articleId, Pageable pageable);
 }
