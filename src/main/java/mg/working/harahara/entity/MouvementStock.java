@@ -61,6 +61,11 @@ public class MouvementStock {
     @JoinColumn(name = "avoir_id", updatable = false)
     private Avoir avoir;
 
+    /** Reception a l'origine d'une entree d'achat. */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "reception_id", updatable = false)
+    private Reception reception;
+
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "utilisateur_id", updatable = false)
     private Utilisateur utilisateur;
