@@ -14,6 +14,7 @@ import mg.working.harahara.service.ArticleService;
 import mg.working.harahara.service.CommandeAchatService;
 import mg.working.harahara.service.FournisseurService;
 import mg.working.harahara.service.ParametreService;
+import mg.working.harahara.service.ReceptionService;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.format.annotation.DateTimeFormat;
@@ -50,6 +51,7 @@ public class CommandeAchatController {
     private final FournisseurService fournisseurService;
     private final ArticleService articleService;
     private final ParametreService parametreService;
+    private final ReceptionService receptionService;
     private final SmartValidator validator;
 
     // ===================== Liste et fiche =====================
@@ -84,6 +86,10 @@ public class CommandeAchatController {
         CommandeAchat commande = commandeService.trouverAvecDetails(id);
         BigDecimal tauxTva = parametreService.obtenir().getTauxTva();
         model.addAttribute("commande", commande);
+        model.addAttribute("modifiable", commandeService.estModifiable(commande));
+        model.addAttribute("annulable", commandeService.estAnnulable(commande));
+        model.addAttribute("receptions", receptionService.listerPourCommande(id));
+        model.addAttribute("receptionEnAttente", receptionService.aUneReceptionEnAttente(id));
         model.addAttribute("tauxTva", tauxTva);
         model.addAttribute("montantTva", commande.montantTva(tauxTva));
         return "commandes/bc-fiche";
@@ -101,7 +107,7 @@ public class CommandeAchatController {
     @GetMapping("/{id}/modifier")
     public String modifier(@PathVariable Long id, Model model, RedirectAttributes redirect) {
         CommandeAchat commande = commandeService.trouverAvecDetails(id);
-        if (!commande.isModifiable()) {
+        if (!commandeService.estModifiable(commande)) {
             redirect.addFlashAttribute("erreur", "Cette commande n'est plus modifiable.");
             return "redirect:/achats/commandes/" + id;
         }

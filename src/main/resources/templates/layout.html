@@ -53,6 +53,13 @@
                         <i class="bi bi-cart3"></i> Bons de commande</a>
                 </li>
                 <li>
+                    <a class="nav-link d-flex align-items-center" th:href="@{/achats/receptions}"
+                       th:classappend="${#strings.startsWith(urlCourante, '/achats/receptions')} ? 'active'">
+                        <i class="bi bi-box-arrow-in-down"></i> Réceptions
+                        <span th:if="${receptionsAValider > 0}" class="badge rounded-pill text-bg-warning ms-auto"
+                              th:text="${receptionsAValider}" title="Réceptions à valider">1</span></a>
+                </li>
+                <li>
                     <a class="nav-link" th:href="@{/achats/fournisseurs}"
                        th:classappend="${#strings.startsWith(urlCourante, '/achats/fournisseurs')} ? 'active'">
                         <i class="bi bi-truck"></i> Fournisseurs</a>
@@ -62,7 +69,7 @@
 
         <!-- Section Fabrication : ajoutee avec son module -->
 
-        <th:block sec:authorize="hasAnyRole('ADMIN','VENDEUR','GESTIONNAIRE_STOCK')">
+        <th:block sec:authorize="hasAnyRole('ADMIN','VENDEUR','ACHETEUR','GESTIONNAIRE_STOCK')">
             <div class="titre-section">Ventes &amp; stock</div>
             <ul class="nav flex-column">
                 <li sec:authorize="hasAnyRole('ADMIN','VENDEUR')">
@@ -77,7 +84,7 @@
                        th:classappend="${#strings.startsWith(urlCourante, '/clients')} ? 'active'">
                         <i class="bi bi-person-lines-fill"></i> Clients</a>
                 </li>
-                <li sec:authorize="hasAnyRole('ADMIN','GESTIONNAIRE_STOCK')">
+                <li sec:authorize="hasAnyRole('ADMIN','ACHETEUR','GESTIONNAIRE_STOCK')">
                     <a class="nav-link" th:href="@{/stock}"
                        th:classappend="${#strings.startsWith(urlCourante, '/stock')} ? 'active'">
                         <i class="bi bi-box-seam"></i> Stock</a>

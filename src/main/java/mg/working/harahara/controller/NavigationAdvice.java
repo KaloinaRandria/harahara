@@ -3,6 +3,7 @@ package mg.working.harahara.controller;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import mg.working.harahara.service.ParametreService;
+import mg.working.harahara.service.ReceptionService;
 import mg.working.harahara.service.UtilisateurService;
 import mg.working.harahara.service.VenteService;
 import org.springframework.ui.Model;
@@ -18,7 +19,7 @@ import java.util.stream.Collectors;
 
 /**
  * Donnees communes a toutes les pages (sidebar).
- * Pastilles « a valider » : ventes ; receptions, inventaires et fabrications s'ajouteront avec leurs modules.
+ * Pastilles « a valider » : ventes, receptions ; inventaires et fabrications s'ajouteront avec leurs modules.
  */
 @ControllerAdvice
 @RequiredArgsConstructor
@@ -27,6 +28,7 @@ public class NavigationAdvice {
     private final UtilisateurService utilisateurService;
     private final ParametreService parametreService;
     private final VenteService venteService;
+    private final ReceptionService receptionService;
 
     /**
      * TVA a 0 % (PME non assujettie) : les ecrans de vente n'affichent ni TVA ni mentions HT / TTC.
@@ -45,6 +47,12 @@ public class NavigationAdvice {
     @ModelAttribute("ventesAValider")
     public long ventesAValider(Principal principal) {
         return principal == null ? 0 : venteService.nombreAValider();
+    }
+
+    /** Pastille du sidebar : receptions en attente de controle par un CHECKER. */
+    @ModelAttribute("receptionsAValider")
+    public long receptionsAValider(Principal principal) {
+        return principal == null ? 0 : receptionService.nombreAValider();
     }
 
     /** URL courante, pour surligner le lien actif du sidebar. */
