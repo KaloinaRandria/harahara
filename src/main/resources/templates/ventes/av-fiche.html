@@ -32,10 +32,15 @@
                 · client <strong th:text="${a.vente.client.nom}">Client</strong>
                 · <span th:text="${#temporals.format(a.dateAvoir, 'dd/MM/yyyy')}">date</span>
                 · émis par <span th:text="${a.saisiPar.nomComplet}">Nom</span>
+                <th:block th:if="${#lists.contains(a.lignes.![retourStock], true)}">· retour dans <span th:text="${a.entrepot.nom}">entrepôt</span></th:block>
             </div>
         </div>
-        <a th:href="@{/ventes/{id}(id=${a.vente.id})}" class="btn btn-outline-secondary">
-            <i class="bi bi-arrow-left"></i> Retour à la facture</a>
+        <div class="d-flex flex-wrap gap-2">
+            <a th:href="@{/ventes/{id}(id=${a.vente.id})}" class="btn btn-outline-secondary">
+                <i class="bi bi-arrow-left"></i> Retour à la facture</a>
+            <a th:href="@{/ventes/avoirs/{aid}/avoir.pdf(aid=${a.id})}" target="_blank" class="btn btn-primary" data-sans-loader>
+                <i class="bi bi-file-earmark-pdf"></i> Avoir PDF</a>
+        </div>
     </div>
 
     <div class="alert alert-light border small">

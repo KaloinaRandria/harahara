@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="fr"
+      xmlns:th="http://www.thymeleaf.org"
+      xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout}">
+<head>
+    <title>Créances clients</title>
+</head>
+<body>
+<h1 layout:fragment="titre-page" class="h5 mb-0">Créances clients</h1>
+
+<main layout:fragment="content">
+    <div th:replace="~{fragments/commun :: alertes}"></div>
+
+    <p class="text-muted" th:unless="${creances.empty}">
+        <strong class="text-body" th:text="${#numbers.formatDecimal(total, 1, 'WHITESPACE', 2, 'COMMA')} + ' MGA'">0</strong> à encaisser à ce jour
+        auprès de <span th:text="${creances.size()}">0</span> client(s)
+    </p>
+
+    <div class="card border-0 shadow-sm">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                <tr>
+                    <th>Client</th>
+                    <th>Téléphone</th>
+                    <th class="text-end">Factures</th>
+                    <th>Plus ancienne</th>
+                    <th class="text-end">Plafond</th>
+                    <th class="text-end">Reste dû</th>
+                </tr>
+                </thead>
+                <tbody>
+                <tr th:if="${creances.empty}">
+                    <td colspan="6" class="text-center text-muted py-4">Aucune créance : toutes les factures sont payées</td>
+                </tr>
+                <tr th:each="c : ${creances}">
+                    <td><a class="fw-semibold text-decoration-none" th:href="@{/clients/{id}(id=${c.client().id})}" th:text="${c.client().nom}">Client</a></td>
+                    <td class="small text-nowrap" th:text="${c.client().telephone}">tel</td>
+                    <td class="text-end" th:text="${c.factures()}">1</td>
+                    <td class="text-nowrap">
+                        <span th:text="${#temporals.format(c.plusAncienne(), 'dd/MM/yyyy')}">date</span>
+                        <div class="small text-muted" th:text="${c.jours() == 0} ? 'aujourd\'hui' : ${c.jours()} + ' jour(s)'">10 jours</div>
+                    </td>
+                    <td class="text-end text-nowrap">
+                        <span th:if="${c.client().creditAutorise}" th:text="${#numbers.formatDecimal(c.client().plafondCredit, 1, 'WHITESPACE', 2, 'COMMA')}">0</span>
+                        <span th:unless="${c.client().creditAutorise}" class="text-muted small">Comptant</span>
+                    </td>
+                    <td class="text-end text-nowrap">
+                        <div class="fw-semibold" th:text="${#numbers.formatDecimal(c.reste(), 1, 'WHITESPACE', 2, 'COMMA')} + ' MGA'">0</div>
+                        <span th:if="${c.plafondDepasse()}" class="badge text-bg-danger">Plafond dépassé</span>
+                        <span th:if="${c.comptantImpaye()}" class="badge text-bg-warning">Comptant impayé</span>
+                    </td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</main>
+</body>
+</html>

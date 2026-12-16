@@ -51,6 +51,11 @@ public class OrdreFabrication {
     @JoinColumn(name = "ouvrier_id")
     private Ouvrier ouvrier;
 
+    /** D'ou sortent les matieres, et ou reviennent celles qui ne sont pas utilisees. */
+    @ManyToOne(fetch = FetchType.EAGER, optional = false)
+    @JoinColumn(name = "entrepot_id")
+    private Entrepot entrepot;
+
     @Column(name = "date_ordre", nullable = false)
     private LocalDate dateOrdre;
 
@@ -80,6 +85,11 @@ public class OrdreFabrication {
     private LocalDateTime dateRemise;
 
     // ----- Retour de l'ouvrier et cloture -----
+
+    /** Ou sont ranges les produits finis : choisi avec le retour de l'ouvrier. */
+    @ManyToOne(fetch = FetchType.EAGER)
+    @JoinColumn(name = "entrepot_produit_id")
+    private Entrepot entrepotProduit;
 
     /** Pieces conformes : elles seules entrent en stock. */
     @Column(name = "quantite_bonne", precision = 15, scale = 3)

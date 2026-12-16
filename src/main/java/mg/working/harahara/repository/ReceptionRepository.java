@@ -20,6 +20,7 @@ public interface ReceptionRepository extends JpaRepository<Reception, Long> {
             select distinct r from Reception r
             join fetch r.commande c
             join fetch c.fournisseur
+            join fetch r.entrepot
             join fetch r.saisiPar
             left join fetch r.validePar
             left join fetch r.lignes l

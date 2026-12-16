@@ -44,7 +44,10 @@
                            th:classappend="${#fields.hasErrors('dateReception')} ? 'is-invalid'">
                     <div class="invalid-feedback" th:errors="*{dateReception}">Erreur</div>
                 </div>
-                <div class="col-sm-7 col-md-9">
+                <div class="col-sm-7 col-md-4">
+                    <div th:replace="~{fragments/commun :: champEntrepot('entrepotId', 'Ranger dans')}"></div>
+                </div>
+                <div class="col-md-5">
                     <label for="observations" class="form-label">Observations</label>
                     <input type="text" th:field="*{observations}" class="form-control" maxlength="2000"
                            th:classappend="${#fields.hasErrors('observations')} ? 'is-invalid'"

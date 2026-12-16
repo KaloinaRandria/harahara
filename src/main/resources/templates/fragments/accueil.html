@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="fr" xmlns:th="http://www.thymeleaf.org">
+<body>
+
+<!--
+    Tuile « a traiter » : cliquable si l'utilisateur a acces a la page visee (${lien} non null).
+    niveau : couleur du point quand le nombre n'est pas nul (icone-orange, icone-rouge).
+-->
+<th:block th:fragment="tuile(lien, icone, libelle, nombre, detail, niveau)">
+    <a th:if="${lien != null}" th:href="${lien}" class="card border-0 shadow-sm tuile tuile-lien">
+        <div th:replace="~{fragments/accueil :: contenu(${icone}, ${libelle}, ${nombre}, ${detail}, ${niveau})}"></div>
+    </a>
+    <div th:if="${lien == null}" class="card border-0 shadow-sm tuile">
+        <div th:replace="~{fragments/accueil :: contenu(${icone}, ${libelle}, ${nombre}, ${detail}, ${niveau})}"></div>
+    </div>
+</th:block>
+
+<th:block th:fragment="contenu(icone, libelle, nombre, detail, niveau)">
+    <div class="libelle"><span class="icone" th:classappend="${nombre > 0} ? ${niveau} : 'icone-gris'">
+        <i class="bi" th:classappend="${icone}"></i></span> <span th:text="${libelle}">Libellé</span></div>
+    <div class="valeur" th:text="${nombre}">0</div>
+    <div class="detail" th:text="${detail}">Détail</div>
+</th:block>
+
+</body>
+</html>

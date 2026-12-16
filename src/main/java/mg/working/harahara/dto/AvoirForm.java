@@ -15,6 +15,9 @@ public class AvoirForm {
 
     private String motif;
 
+    /** Ou reviennent les articles rendus ; null = entrepot de la vente. */
+    private Long entrepotId;
+
     private List<Ligne> lignes = new ArrayList<>();
 
     @Getter

@@ -23,6 +23,26 @@ BEGIN
 END
 $f$ LANGUAGE plpgsql;
 
+-- Entrepot propose par defaut : tous les documents de ce script y sont rattaches
+CREATE OR REPLACE FUNCTION pg_temp.entrepot_principal() RETURNS BIGINT AS $f$
+    SELECT id FROM entrepot WHERE principal;
+$f$ LANGUAGE sql;
+
+-- Part d'un entrepot dans le stock d'un article (creee au besoin) ; retourne la quantite obtenue
+CREATE OR REPLACE FUNCTION pg_temp.varier_entrepot(p_article BIGINT, p_entrepot BIGINT, p_variation NUMERIC,
+                                                   p_quand TIMESTAMP) RETURNS NUMERIC AS $f$
+DECLARE
+    v_quantite NUMERIC;
+BEGIN
+    INSERT INTO stock_entrepot (article_id, entrepot_id, quantite, date_maj) VALUES (p_article, p_entrepot, 0, p_quand)
+    ON CONFLICT (article_id, entrepot_id) DO NOTHING;
+    UPDATE stock_entrepot SET quantite = quantite + p_variation, date_maj = p_quand
+    WHERE article_id = p_article AND entrepot_id = p_entrepot
+    RETURNING quantite INTO v_quantite;
+    RETURN v_quantite;
+END
+$f$ LANGUAGE plpgsql;
+
 INSERT INTO utilisateur (username, password, nom_complet, email, actif) VALUES
     ('admin',     '{bcrypt}$2a$10$UzAVSikEKKgadO2LNW.j5.cA8TvkZfvWbBWEXuYHzQJrHAvv462ZS', 'Administrateur Test',   'admin@harahara.test',    TRUE),
     ('stock',     '{bcrypt}$2a$10$UzAVSikEKKgadO2LNW.j5.cA8TvkZfvWbBWEXuYHzQJrHAvv462ZS', 'Gestionnaire Stock',    'stock@harahara.test',    TRUE),
@@ -146,8 +166,15 @@ FROM (VALUES
 JOIN article a ON a.reference = s.reference
 ON CONFLICT (article_id) DO NOTHING;
 
-INSERT INTO mouvement_stock (article_id, type_mouvement_id, quantite, cout_unitaire, quantite_apres, cmup_apres, reference, utilisateur_id)
-SELECT s.article_id, pg_temp.ref('type_mouvement', 'STOCK_INITIAL'), s.quantite, s.cmup, s.quantite, s.cmup, 'STOCK-INITIAL', u.id
+-- tout le stock initial est dans l'entrepot principal
+INSERT INTO stock_entrepot (article_id, entrepot_id, quantite)
+SELECT s.article_id, pg_temp.entrepot_principal(), s.quantite FROM stock s
+WHERE NOT EXISTS (SELECT 1 FROM stock_entrepot x WHERE x.article_id = s.article_id);
+
+INSERT INTO mouvement_stock (article_id, entrepot_id, type_mouvement_id, quantite, cout_unitaire, quantite_apres,
+                             quantite_apres_entrepot, cmup_apres, reference, utilisateur_id)
+SELECT s.article_id, pg_temp.entrepot_principal(), pg_temp.ref('type_mouvement', 'STOCK_INITIAL'), s.quantite, s.cmup, s.quantite,
+       s.quantite, s.cmup, 'STOCK-INITIAL', u.id
 FROM stock s
 JOIN utilisateur u ON u.username = 'admin'
 WHERE s.quantite > 0
@@ -174,18 +201,20 @@ FROM (VALUES
      ) AS c (nom, type, tel, email, adresse, nif, stat, plafond, actif)
 WHERE NOT EXISTS (SELECT 1 FROM client x WHERE LOWER(x.nom) = LOWER(c.nom));
 
--- Ventes : DEV-1 brouillon, DEV-2 a valider (se testent dans l'application) ; DEV-3 et DEV-4
+-- Ventes : DEV-1 brouillon, DEV-2 a valider (se testent dans l'application) ; DEV-3 a DEV-6
 -- sont inserees en brouillon puis facturees plus bas (sortie de stock, numero FV).
 -- Repere de rejeu : l'observation commence par « DEV- ».
-INSERT INTO vente (client_id, date_vente, statut_id, taux_tva, observations, motif_controle, vendeur_id)
-SELECT c.id, CURRENT_DATE, pg_temp.ref('statut_vente', v.statut), (SELECT taux_tva FROM parametre WHERE id = 1),
+INSERT INTO vente (client_id, entrepot_id, date_vente, statut_id, taux_tva, observations, motif_controle, vendeur_id)
+SELECT c.id, pg_temp.entrepot_principal(), CURRENT_DATE, pg_temp.ref('statut_vente', v.statut), (SELECT taux_tva FROM parametre WHERE id = 1),
        v.obs, v.motif, u.id
 FROM (VALUES
         ('Rabe Hery',               'BROUILLON', 'vendeur', 'DEV-1 Bêches et clous à la pièce', NULL),
         ('Quincaillerie Analakely', 'A_VALIDER', 'maker',   'DEV-2 Clous au paquet et à la pièce, prix négocié',
          'ART-0004 (paquet) : remise de 18,52 % (plafond vendeur 10 %)'),
         ('Coopérative agricole Itasy', 'BROUILLON', 'vendeur', 'DEV-3 Facture à crédit : bêches, clous au paquet et à la pièce', NULL),
-        ('Rabe Hery',                  'BROUILLON', 'vendeur', 'DEV-4 Facture payée comptant', NULL)
+        ('Rabe Hery',                  'BROUILLON', 'vendeur', 'DEV-4 Facture payée comptant', NULL),
+        ('Rabe Hery',                  'BROUILLON', 'vendeur', 'DEV-5 Trop-perçu à rembourser', NULL),
+        ('Quincaillerie Analakely',    'BROUILLON', 'vendeur', 'DEV-6 Trop-perçu déjà remboursé', NULL)
      ) AS v (client, statut, vendeur, obs, motif)
 JOIN client c      ON c.nom = v.client
 JOIN utilisateur u ON u.username = v.vendeur
@@ -206,7 +235,9 @@ FROM (VALUES
         ('DEV-3 Facture à crédit : bêches, clous au paquet et à la pièce', 'ART-0003', FALSE,  5, 25000, 0.00, 25000),
         ('DEV-3 Facture à crédit : bêches, clous au paquet et à la pièce', 'ART-0004', TRUE,   2, 13500, 0.00, 13500),
         ('DEV-3 Facture à crédit : bêches, clous au paquet et à la pièce', 'ART-0004', FALSE, 40,   150, 0.00,   150),
-        ('DEV-4 Facture payée comptant',                                  'ART-0008', FALSE,  1, 21000, 0.00, 21000)
+        ('DEV-4 Facture payée comptant',                                  'ART-0008', FALSE,  1, 21000, 0.00, 21000),
+        ('DEV-5 Trop-perçu à rembourser',                                 'ART-0003', FALSE,  4, 25000, 0.00, 25000),
+        ('DEV-6 Trop-perçu déjà remboursé',                               'ART-0003', FALSE,  2, 25000, 0.00, 25000)
      ) AS l (obs, reference, paquet, quantite, catalogue, remise, net)
 JOIN vente v   ON v.observations = l.obs AND v.numero IS NULL
 JOIN article a ON a.reference = l.reference
@@ -219,8 +250,9 @@ FROM (SELECT vente_id, ROUND(SUM(quantite * prix_catalogue_ht)) AS brut, ROUND(S
       FROM ligne_vente GROUP BY vente_id) t
 WHERE t.vente_id = v.id AND v.numero IS NULL AND v.observations LIKE 'DEV-%';
 
--- Facturation de DEV-3 et DEV-4 (comme VenteService.finaliser) : numero FV, sortie de stock
--- en unites de stock au CMUP, cout fige sur la ligne, marge. Seulement si encore brouillon.
+-- Facturation de DEV-3 a DEV-6 (comme VenteService.finaliser) : numero FV, sortie de stock
+-- en unites de stock au CMUP, cout fige sur la ligne, marge. Seulement si encore brouillon et si
+-- le stock suffit (base de dev deja utilisee) : sinon la vente reste un brouillon.
 DO $dev$
 DECLARE
     v RECORD;
@@ -231,10 +263,20 @@ DECLARE
 BEGIN
     FOR v IN SELECT * FROM vente
              WHERE observations IN ('DEV-3 Facture à crédit : bêches, clous au paquet et à la pièce',
-                                    'DEV-4 Facture payée comptant')
+                                    'DEV-4 Facture payée comptant',
+                                    'DEV-5 Trop-perçu à rembourser',
+                                    'DEV-6 Trop-perçu déjà remboursé')
                AND statut_id = pg_temp.ref('statut_vente', 'BROUILLON')
              ORDER BY id
     LOOP
+        IF EXISTS (SELECT 1 FROM ligne_vente lv
+                   LEFT JOIN stock_entrepot s ON s.article_id = lv.article_id AND s.entrepot_id = v.entrepot_id
+                   WHERE lv.vente_id = v.id
+                   GROUP BY lv.article_id, s.quantite
+                   HAVING SUM(lv.quantite * lv.quantite_par_unite) > COALESCE(s.quantite, 0)) THEN
+            CONTINUE;
+        END IF;
+
         INSERT INTO numerotation (prefixe, annee, dernier)
         VALUES ('FV', EXTRACT(YEAR FROM CURRENT_DATE)::INT, 1)
         ON CONFLICT (prefixe, annee) DO UPDATE SET dernier = numerotation.dernier + 1
@@ -246,9 +288,10 @@ BEGIN
             WHERE article_id = l.article_id
             RETURNING quantite, cmup INTO v_stock;
             UPDATE ligne_vente SET cout_unitaire = v_stock.cmup WHERE id = l.id;
-            INSERT INTO mouvement_stock (article_id, type_mouvement_id, quantite, cout_unitaire, quantite_apres,
-                                         cmup_apres, reference, vente_id, utilisateur_id)
-            VALUES (l.article_id, pg_temp.ref('type_mouvement', 'SORTIE_VENTE'), v_qte, v_stock.cmup,
+            INSERT INTO mouvement_stock (article_id, entrepot_id, quantite_apres_entrepot, type_mouvement_id, quantite,
+                                         cout_unitaire, quantite_apres, cmup_apres, reference, vente_id, utilisateur_id)
+            VALUES (l.article_id, v.entrepot_id,
+                    pg_temp.varier_entrepot(l.article_id, v.entrepot_id, -v_qte, CURRENT_TIMESTAMP::TIMESTAMP), pg_temp.ref('type_mouvement', 'SORTIE_VENTE'), v_qte, v_stock.cmup,
                     v_stock.quantite, v_stock.cmup, v_numero, v.id, v.vendeur_id);
         END LOOP;
 
@@ -262,24 +305,35 @@ BEGIN
 END
 $dev$;
 
--- Paiements : DEV-3 payee en partie (MVola, a credit pour le reste), DEV-4 soldee en especes
-INSERT INTO paiement (vente_id, date_paiement, montant, mode_paiement_id, reference, saisi_par_id)
-SELECT v.id, CURRENT_DATE, p.montant, pg_temp.ref('mode_paiement', p.mode), p.reference, u.id
+-- Paiements : DEV-3 payee en partie (MVola, a credit pour le reste), DEV-4 et DEV-5 soldees en
+-- especes, DEV-6 soldee apres un premier paiement saisi par erreur puis annule par l'ADMIN
+-- (montant NULL = total de la facture, qui depend du taux de TVA)
+INSERT INTO paiement (vente_id, date_paiement, montant, mode_paiement_id, reference, saisi_par_id,
+                      annule, motif_annulation, annule_par_id, date_annulation)
+SELECT v.id, CURRENT_DATE, COALESCE(p.montant, v.total_ttc), pg_temp.ref('mode_paiement', p.mode), p.reference, u.id,
+       p.motif IS NOT NULL, p.motif, a.id, CASE WHEN p.motif IS NOT NULL THEN CURRENT_TIMESTAMP END
 FROM (VALUES
-        ('DEV-3 Facture à crédit : bêches, clous au paquet et à la pièce', 100000, 'MVOLA',   'MP-DEV-0001'),
-        ('DEV-4 Facture payée comptant',                                  25200, 'ESPECES', NULL)
-     ) AS p (obs, montant, mode, reference)
+        (1, 'DEV-3 Facture à crédit : bêches, clous au paquet et à la pièce', 100000, 'MVOLA',   'MP-DEV-0001', NULL),
+        (2, 'DEV-4 Facture payée comptant',                                   NULL, 'ESPECES', NULL,          NULL),
+        (3, 'DEV-5 Trop-perçu à rembourser',                                  NULL, 'ESPECES', NULL,          NULL),
+        (4, 'DEV-6 Trop-perçu déjà remboursé',                                5000, 'MVOLA',   'MP-DEV-0002', 'DEV Erreur de montant'),
+        (5, 'DEV-6 Trop-perçu déjà remboursé',                                NULL, 'MVOLA',   'MP-DEV-0003', NULL)
+     ) AS p (ordre, obs, montant, mode, reference, motif)
 JOIN vente v       ON v.observations = p.obs AND v.statut_id = pg_temp.ref('statut_vente', 'VALIDEE')
 JOIN utilisateur u ON u.username = 'vendeur'
-WHERE NOT EXISTS (SELECT 1 FROM paiement x WHERE x.vente_id = v.id);
+LEFT JOIN utilisateur a ON a.username = 'admin' AND p.motif IS NOT NULL
+WHERE NOT EXISTS (SELECT 1 FROM paiement x WHERE x.vente_id = v.id)
+ORDER BY p.ordre;
 
 UPDATE vente v SET montant_paye = p.total
 FROM (SELECT vente_id, SUM(montant) AS total FROM paiement WHERE NOT annule GROUP BY vente_id) p
 WHERE p.vente_id = v.id AND v.observations LIKE 'DEV-%';
 
--- Avoir sur DEV-3 (comme AvoirService.creer) : 1 beche rendue, retour en stock au cout de la facture
+-- Avoirs sur DEV-3, DEV-5 et DEV-6 (comme AvoirService.creer) : 1 beche rendue, retour en stock au
+-- cout de la facture. DEV-5 et DEV-6 etant deja payees, l'avoir laisse un trop-percu.
 DO $dev$
 DECLARE
+    d RECORD;
     v_vente RECORD;
     v_ligne RECORD;
     v_numero TEXT;
@@ -288,44 +342,67 @@ DECLARE
     v_tva NUMERIC;
     v_stock RECORD;
 BEGIN
-    SELECT * INTO v_vente FROM vente
-    WHERE observations = 'DEV-3 Facture à crédit : bêches, clous au paquet et à la pièce'
-      AND statut_id = pg_temp.ref('statut_vente', 'VALIDEE');
-    IF v_vente.id IS NULL OR EXISTS (SELECT 1 FROM avoir WHERE vente_id = v_vente.id) THEN
-        RETURN;
-    END IF;
-    SELECT lv.* INTO v_ligne FROM ligne_vente lv JOIN article a ON a.id = lv.article_id
-    WHERE lv.vente_id = v_vente.id AND a.reference = 'ART-0003';
+    FOR d IN SELECT * FROM (VALUES
+                (1, 'DEV-3 Facture à crédit : bêches, clous au paquet et à la pièce', 'DEV Retour client : bêche au manche fêlé'),
+                (2, 'DEV-5 Trop-perçu à rembourser', 'DEV Retour client : une bêche en trop'),
+                (3, 'DEV-6 Trop-perçu déjà remboursé', 'DEV Retour client : bêche non conforme')
+             ) AS x (ordre, obs, motif) ORDER BY ordre
+    LOOP
+        SELECT * INTO v_vente FROM vente
+        WHERE observations = d.obs
+          AND statut_id = pg_temp.ref('statut_vente', 'VALIDEE');
+        IF v_vente.id IS NULL OR EXISTS (SELECT 1 FROM avoir WHERE vente_id = v_vente.id) THEN
+            CONTINUE;
+        END IF;
+        SELECT lv.* INTO v_ligne FROM ligne_vente lv JOIN article a ON a.id = lv.article_id
+        WHERE lv.vente_id = v_vente.id AND a.reference = 'ART-0003';
 
-    INSERT INTO numerotation (prefixe, annee, dernier)
-    VALUES ('AV', EXTRACT(YEAR FROM CURRENT_DATE)::INT, 1)
-    ON CONFLICT (prefixe, annee) DO UPDATE SET dernier = numerotation.dernier + 1
-    RETURNING 'AV-' || annee || '-' || LPAD(dernier::TEXT, 4, '0') INTO v_numero;
+        INSERT INTO numerotation (prefixe, annee, dernier)
+        VALUES ('AV', EXTRACT(YEAR FROM CURRENT_DATE)::INT, 1)
+        ON CONFLICT (prefixe, annee) DO UPDATE SET dernier = numerotation.dernier + 1
+        RETURNING 'AV-' || annee || '-' || LPAD(dernier::TEXT, 4, '0') INTO v_numero;
 
-    v_ht := v_ligne.prix_unitaire_ht;
-    v_tva := ROUND(v_ht * v_vente.taux_tva / 100);
-    INSERT INTO avoir (numero, vente_id, date_avoir, motif, taux_tva, total_ht, total_tva, total_ttc, cout_total, saisi_par_id)
-    SELECT v_numero, v_vente.id, CURRENT_DATE, 'DEV Retour client : bêche au manche fêlé', v_vente.taux_tva,
-           v_ht, v_tva, v_ht + v_tva, ROUND(v_ligne.cout_unitaire), u.id
-    FROM utilisateur u WHERE u.username = 'checker'
-    RETURNING id INTO v_avoir;
-    INSERT INTO ligne_avoir (avoir_id, ligne_vente_id, quantite, montant_ht, retour_stock)
-    VALUES (v_avoir, v_ligne.id, 1, v_ht, TRUE);
-    UPDATE ligne_vente SET quantite_avoir = quantite_avoir + 1 WHERE id = v_ligne.id;
-    UPDATE vente SET montant_avoirs = montant_avoirs + v_ht + v_tva WHERE id = v_vente.id;
+        v_ht := v_ligne.prix_unitaire_ht;
+        v_tva := ROUND(v_ht * v_vente.taux_tva / 100);
+        INSERT INTO avoir (numero, vente_id, entrepot_id, date_avoir, motif, taux_tva, total_ht, total_tva, total_ttc, cout_total, saisi_par_id)
+        SELECT v_numero, v_vente.id, v_vente.entrepot_id, CURRENT_DATE, d.motif, v_vente.taux_tva,
+               v_ht, v_tva, v_ht + v_tva, ROUND(v_ligne.cout_unitaire), u.id
+        FROM utilisateur u WHERE u.username = 'checker'
+        RETURNING id INTO v_avoir;
+        INSERT INTO ligne_avoir (avoir_id, ligne_vente_id, quantite, montant_ht, retour_stock)
+        VALUES (v_avoir, v_ligne.id, 1, v_ht, TRUE);
+        UPDATE ligne_vente SET quantite_avoir = quantite_avoir + 1 WHERE id = v_ligne.id;
+        UPDATE vente SET montant_avoirs = montant_avoirs + v_ht + v_tva WHERE id = v_vente.id;
 
-    UPDATE stock
-    SET cmup = ROUND((quantite * cmup + v_ligne.cout_unitaire) / (quantite + 1), 4),
-        quantite = quantite + 1, date_maj = CURRENT_TIMESTAMP
-    WHERE article_id = v_ligne.article_id
-    RETURNING quantite, cmup INTO v_stock;
-    INSERT INTO mouvement_stock (article_id, type_mouvement_id, quantite, cout_unitaire, quantite_apres,
-                                 cmup_apres, reference, vente_id, avoir_id, utilisateur_id)
-    SELECT v_ligne.article_id, pg_temp.ref('type_mouvement', 'RETOUR_VENTE'), 1, v_ligne.cout_unitaire,
-           v_stock.quantite, v_stock.cmup, v_numero, v_vente.id, v_avoir, u.id
-    FROM utilisateur u WHERE u.username = 'checker';
+        UPDATE stock
+        SET cmup = ROUND((quantite * cmup + v_ligne.cout_unitaire) / (quantite + 1), 4),
+            quantite = quantite + 1, date_maj = CURRENT_TIMESTAMP
+        WHERE article_id = v_ligne.article_id
+        RETURNING quantite, cmup INTO v_stock;
+        INSERT INTO mouvement_stock (article_id, entrepot_id, quantite_apres_entrepot, type_mouvement_id, quantite,
+                                     cout_unitaire, quantite_apres, cmup_apres, reference, vente_id, avoir_id, utilisateur_id)
+        SELECT v_ligne.article_id, v_vente.entrepot_id,
+               pg_temp.varier_entrepot(v_ligne.article_id, v_vente.entrepot_id, 1, CURRENT_TIMESTAMP::TIMESTAMP), pg_temp.ref('type_mouvement', 'RETOUR_VENTE'), 1, v_ligne.cout_unitaire,
+               v_stock.quantite, v_stock.cmup, v_numero, v_vente.id, v_avoir, u.id
+        FROM utilisateur u WHERE u.username = 'checker';
+    END LOOP;
 END
 $dev$;
+
+-- Remboursement du trop-percu de DEV-6 par le checker (comme RemboursementService) ; DEV-5 reste a faire
+INSERT INTO remboursement (vente_id, date_remboursement, montant, mode_paiement_id, reference, saisi_par_id)
+SELECT v.id, CURRENT_DATE, v.montant_paye + v.montant_avoirs - v.total_ttc, pg_temp.ref('mode_paiement', 'MVOLA'),
+       'RB-DEV-0001', u.id
+FROM vente v
+JOIN utilisateur u ON u.username = 'checker'
+WHERE v.observations = 'DEV-6 Trop-perçu déjà remboursé'
+  AND v.statut_id = pg_temp.ref('statut_vente', 'VALIDEE')
+  AND v.montant_paye + v.montant_avoirs - v.total_ttc > 0
+  AND NOT EXISTS (SELECT 1 FROM remboursement x WHERE x.vente_id = v.id);
+
+UPDATE vente v SET montant_rembourse = r.total
+FROM (SELECT vente_id, SUM(montant) AS total FROM remboursement WHERE NOT annule GROUP BY vente_id) r
+WHERE r.vente_id = v.id AND v.observations LIKE 'DEV-%';
 
 -- =====================================================================
 -- Module Receptions : 3 commandes recues ou en cours de reception
@@ -371,9 +448,9 @@ BEGIN
         VALUES ('BR', EXTRACT(YEAR FROM CURRENT_DATE - 1)::INT, 1)
         ON CONFLICT (prefixe, annee) DO UPDATE SET dernier = numerotation.dernier + 1
         RETURNING 'BR-' || annee || '-' || LPAD(dernier::TEXT, 4, '0') INTO v_numero;
-        INSERT INTO reception (numero, commande_id, date_reception, statut_id, observations, motif_rejet,
+        INSERT INTO reception (numero, commande_id, entrepot_id, date_reception, statut_id, observations, motif_rejet,
                                saisi_par_id, valide_par_id, date_validation)
-        VALUES (v_numero, v_commande, CURRENT_DATE - 1, pg_temp.ref('statut_reception', d.statut_br), d.obs_br, d.motif, v_maker,
+        VALUES (v_numero, v_commande, pg_temp.entrepot_principal(), CURRENT_DATE - 1, pg_temp.ref('statut_reception', d.statut_br), d.obs_br, d.motif, v_maker,
                 CASE WHEN d.statut_br <> 'A_VALIDER' THEN v_checker END,
                 CASE WHEN d.statut_br <> 'A_VALIDER' THEN CURRENT_TIMESTAMP END)
         RETURNING id INTO v_reception;
@@ -407,9 +484,10 @@ BEGIN
                     quantite = quantite + v_qte, date_maj = CURRENT_TIMESTAMP
                 WHERE article_id = l.article_id
                 RETURNING quantite, cmup INTO v_stock;
-                INSERT INTO mouvement_stock (article_id, type_mouvement_id, quantite, cout_unitaire, quantite_apres,
-                                             cmup_apres, reference, reception_id, utilisateur_id)
-                VALUES (l.article_id, pg_temp.ref('type_mouvement', 'ENTREE_ACHAT'), v_qte, v_cout,
+                INSERT INTO mouvement_stock (article_id, entrepot_id, quantite_apres_entrepot, type_mouvement_id, quantite,
+                                             cout_unitaire, quantite_apres, cmup_apres, reference, reception_id, utilisateur_id)
+                VALUES (l.article_id, pg_temp.entrepot_principal(), pg_temp.varier_entrepot(l.article_id, pg_temp.entrepot_principal(), v_qte, CURRENT_TIMESTAMP::TIMESTAMP),
+                        pg_temp.ref('type_mouvement', 'ENTREE_ACHAT'), v_qte, v_cout,
                         v_stock.quantite, v_stock.cmup, v_numero, v_reception, v_checker);
             END IF;
         END LOOP;
@@ -475,9 +553,12 @@ BEGIN
             quantite = quantite + p_qte, date_maj = CURRENT_TIMESTAMP
         WHERE article_id = p_article RETURNING quantite, cmup INTO v_stock;
     END IF;
-    INSERT INTO mouvement_stock (article_id, type_mouvement_id, quantite, cout_unitaire, quantite_apres, cmup_apres,
-                                 reference, ordre_fabrication_id, utilisateur_id)
-    VALUES (p_article, pg_temp.ref('type_mouvement', p_type), p_qte, v_cout, v_stock.quantite, v_stock.cmup,
+    INSERT INTO mouvement_stock (article_id, entrepot_id, quantite_apres_entrepot, type_mouvement_id, quantite,
+                                 cout_unitaire, quantite_apres, cmup_apres, reference, ordre_fabrication_id, utilisateur_id)
+    VALUES (p_article, pg_temp.entrepot_principal(),
+            pg_temp.varier_entrepot(p_article, pg_temp.entrepot_principal(),
+                                    CASE WHEN p_type = 'SORTIE_FABRICATION' THEN -p_qte ELSE p_qte END, CURRENT_TIMESTAMP::TIMESTAMP),
+            pg_temp.ref('type_mouvement', p_type), p_qte, v_cout, v_stock.quantite, v_stock.cmup,
             p_numero, p_ordre, p_utilisateur);
     RETURN v_cout;
 END
@@ -510,7 +591,7 @@ BEGIN
         CONTINUE WHEN EXISTS (
             SELECT 1 FROM ligne_nomenclature ln
             JOIN nomenclature n ON n.id = ln.nomenclature_id AND n.article_id = v_produit
-            LEFT JOIN stock s ON s.article_id = ln.article_id
+            LEFT JOIN stock_entrepot s ON s.article_id = ln.article_id AND s.entrepot_id = pg_temp.entrepot_principal()
             WHERE COALESCE(s.quantite, 0) < ln.quantite * d.quantite + 5);
 
         INSERT INTO numerotation (prefixe, annee, dernier)
@@ -518,10 +599,11 @@ BEGIN
         ON CONFLICT (prefixe, annee) DO UPDATE SET dernier = numerotation.dernier + 1
         RETURNING 'OF-' || annee || '-' || LPAD(dernier::TEXT, 4, '0') INTO v_numero;
 
-        INSERT INTO ordre_fabrication (numero, article_id, ouvrier_id, date_ordre, quantite_prevue, statut_id, observations,
+        INSERT INTO ordre_fabrication (numero, entrepot_id, entrepot_produit_id, article_id, ouvrier_id, date_ordre, quantite_prevue, statut_id, observations,
                                        cree_par_id, remise_validee_par_id, date_remise,
                                        quantite_bonne, quantite_ratee, main_oeuvre, cloture_saisie_par_id, date_saisie_cloture)
-        SELECT v_numero, v_produit, o.id, CURRENT_DATE - d.jours, d.quantite, pg_temp.ref('statut_fabrication', 'BROUILLON'), d.obs,
+        SELECT v_numero, pg_temp.entrepot_principal(), CASE WHEN d.bonne IS NOT NULL THEN pg_temp.entrepot_principal() END,
+               v_produit, o.id, CURRENT_DATE - d.jours, d.quantite, pg_temp.ref('statut_fabrication', 'BROUILLON'), d.obs,
                v_maker, CASE WHEN d.lame_remise IS NOT NULL THEN v_checker END,
                CASE WHEN d.lame_remise IS NOT NULL THEN CURRENT_TIMESTAMP END,
                d.bonne, d.ratee, d.main_oeuvre, CASE WHEN d.bonne IS NOT NULL THEN v_maker END,
@@ -564,6 +646,136 @@ BEGIN
         END IF;
 
         UPDATE ordre_fabrication SET statut_id = pg_temp.ref('statut_fabrication', d.statut) WHERE id = v_ordre;
+    END LOOP;
+END
+$dev$;
+
+-- =====================================================================
+-- Module Entrepots et inventaires : un second entrepot, un transfert, deux inventaires
+--   DEV-T1 : reassort du magasin depuis l'entrepot principal
+--   DEV-I1 : inventaire tournant de l'entrepot principal, valide (2 manches casses)
+--   DEV-I2 : inventaire du magasin, a valider (1 beche manquante, 5 clous en surplus) : ses articles
+--            sont geles dans le magasin, pas dans l'entrepot principal
+-- =====================================================================
+
+INSERT INTO entrepot (nom, adresse)
+SELECT e.nom, e.adresse
+FROM (VALUES ('Magasin Analakely', 'Analakely, Antananarivo')) AS e (nom, adresse)
+WHERE NOT EXISTS (SELECT 1 FROM entrepot x WHERE LOWER(x.nom) = LOWER(e.nom));
+
+DO $dev$
+DECLARE
+    d RECORD;
+    l RECORD;
+    v_stock RECORD;
+    v_numero TEXT;
+    v_transfert BIGINT;
+    v_inventaire BIGINT;
+    v_entrepot BIGINT;
+    v_part NUMERIC;
+    v_principal BIGINT := pg_temp.entrepot_principal();
+    v_magasin BIGINT := (SELECT id FROM entrepot WHERE LOWER(nom) = LOWER('Magasin Analakely'));
+    v_maker BIGINT := (SELECT id FROM utilisateur WHERE username = 'maker');
+    v_checker BIGINT := (SELECT id FROM utilisateur WHERE username = 'checker');
+BEGIN
+    -- entrepot renomme ou devenu principal a la main : pas d'exemple
+    IF v_magasin IS NULL OR v_magasin = v_principal THEN
+        RETURN;
+    END IF;
+
+    CREATE TEMP TABLE dev_transfert ON COMMIT DROP AS
+    SELECT a.id AS article_id, x.quantite
+    FROM (VALUES ('ART-0003', 8), ('ART-0004', 300), ('ART-0008', 4)) AS x (reference, quantite)
+    JOIN article a ON a.reference = x.reference;
+
+    IF NOT EXISTS (SELECT 1 FROM transfert WHERE observations = 'DEV-T1 Réassort du magasin')
+       AND NOT EXISTS (SELECT 1 FROM dev_transfert t
+                       LEFT JOIN stock_entrepot s ON s.article_id = t.article_id AND s.entrepot_id = v_principal
+                       WHERE COALESCE(s.quantite, 0) < t.quantite) THEN
+        INSERT INTO numerotation (prefixe, annee, dernier)
+        VALUES ('TR', EXTRACT(YEAR FROM CURRENT_DATE)::INT, 1)
+        ON CONFLICT (prefixe, annee) DO UPDATE SET dernier = numerotation.dernier + 1
+        RETURNING 'TR-' || annee || '-' || LPAD(dernier::TEXT, 4, '0') INTO v_numero;
+        INSERT INTO transfert (numero, date_transfert, source_id, destination_id, observations, saisi_par_id)
+        VALUES (v_numero, CURRENT_DATE, v_principal, v_magasin, 'DEV-T1 Réassort du magasin', v_maker)
+        RETURNING id INTO v_transfert;
+        FOR l IN SELECT * FROM dev_transfert ORDER BY article_id LOOP
+            INSERT INTO ligne_transfert (transfert_id, article_id, quantite) VALUES (v_transfert, l.article_id, l.quantite);
+            SELECT quantite, cmup INTO v_stock FROM stock WHERE article_id = l.article_id;
+            v_part := pg_temp.varier_entrepot(l.article_id, v_principal, -l.quantite, CURRENT_TIMESTAMP::TIMESTAMP);
+            INSERT INTO mouvement_stock (article_id, entrepot_id, type_mouvement_id, quantite, cout_unitaire, quantite_apres,
+                                         quantite_apres_entrepot, cmup_apres, reference, transfert_id, utilisateur_id)
+            VALUES (l.article_id, v_principal, pg_temp.ref('type_mouvement', 'TRANSFERT_SORTIE'), l.quantite, v_stock.cmup,
+                    v_stock.quantite, v_part, v_stock.cmup, v_numero, v_transfert, v_maker);
+            v_part := pg_temp.varier_entrepot(l.article_id, v_magasin, l.quantite, CURRENT_TIMESTAMP::TIMESTAMP);
+            INSERT INTO mouvement_stock (article_id, entrepot_id, type_mouvement_id, quantite, cout_unitaire, quantite_apres,
+                                         quantite_apres_entrepot, cmup_apres, reference, transfert_id, utilisateur_id)
+            VALUES (l.article_id, v_magasin, pg_temp.ref('type_mouvement', 'TRANSFERT_ENTREE'), l.quantite, v_stock.cmup,
+                    v_stock.quantite, v_part, v_stock.cmup, v_numero, v_transfert, v_maker);
+        END LOOP;
+    END IF;
+
+    FOR d IN SELECT * FROM (VALUES
+            ('DEV-I1 Contrôle des manches et rivets', TRUE,  'TOURNANT', 'VALIDE',    2),
+            ('DEV-I2 Comptage du magasin',            FALSE, 'COMPLET',  'A_VALIDER', 0)
+         ) AS t (obs, principal, type, statut, jours)
+    LOOP
+        v_entrepot := CASE WHEN d.principal THEN v_principal ELSE v_magasin END;
+        CONTINUE WHEN EXISTS (SELECT 1 FROM inventaire WHERE observations = d.obs);
+
+        CREATE TEMP TABLE dev_ligne AS
+        SELECT s.article_id, s.quantite, k.cmup, x.ecart, x.motif, x.commentaire
+        FROM (VALUES
+                ('DEV-I1 Contrôle des manches et rivets', 'ART-0002', -2, 'CASSE', '2 manches fendus'),
+                ('DEV-I1 Contrôle des manches et rivets', 'ART-0006',  0, NULL,    NULL),
+                ('DEV-I2 Comptage du magasin',            'ART-0003', -1, 'VOL_PERTE',   'Introuvable après recomptage'),
+                ('DEV-I2 Comptage du magasin',            'ART-0004',  5, 'ERREUR_RECEPTION', NULL),
+                ('DEV-I2 Comptage du magasin',            'ART-0008',  0, NULL,    NULL)
+             ) AS x (obs, reference, ecart, motif, commentaire)
+        JOIN article a        ON a.reference = x.reference
+        JOIN stock k          ON k.article_id = a.id
+        JOIN stock_entrepot s ON s.article_id = a.id AND s.entrepot_id = v_entrepot
+        WHERE x.obs = d.obs;
+
+        -- base deja utilisee : stock trop bas ou article deja en cours d'inventaire, l'exemple est ignore
+        IF NOT EXISTS (SELECT 1 FROM dev_ligne) OR EXISTS (SELECT 1 FROM dev_ligne WHERE quantite + ecart < 0)
+           OR EXISTS (SELECT 1 FROM ligne_inventaire li JOIN inventaire i ON i.id = li.inventaire_id
+                      JOIN dev_ligne x ON x.article_id = li.article_id
+                      WHERE i.entrepot_id = v_entrepot
+                        AND i.statut_id IN (pg_temp.ref('statut_inventaire', 'EN_COMPTAGE'),
+                                            pg_temp.ref('statut_inventaire', 'A_VALIDER'))) THEN
+            DROP TABLE dev_ligne;
+            CONTINUE;
+        END IF;
+
+        INSERT INTO numerotation (prefixe, annee, dernier)
+        VALUES ('INV', EXTRACT(YEAR FROM CURRENT_DATE - d.jours)::INT, 1)
+        ON CONFLICT (prefixe, annee) DO UPDATE SET dernier = numerotation.dernier + 1
+        RETURNING 'INV-' || annee || '-' || LPAD(dernier::TEXT, 4, '0') INTO v_numero;
+        INSERT INTO inventaire (numero, type_inventaire_id, entrepot_id, date_inventaire, statut_id, observations,
+                                cree_par_id, compte_par_id, date_soumission, valide_par_id, date_validation)
+        VALUES (v_numero, pg_temp.ref('type_inventaire', d.type), v_entrepot, CURRENT_DATE - d.jours,
+                pg_temp.ref('statut_inventaire', d.statut), d.obs, v_maker, v_maker, CURRENT_TIMESTAMP,
+                CASE WHEN d.statut = 'VALIDE' THEN v_checker END,
+                CASE WHEN d.statut = 'VALIDE' THEN CURRENT_TIMESTAMP END)
+        RETURNING id INTO v_inventaire;
+
+        FOR l IN SELECT * FROM dev_ligne ORDER BY article_id LOOP
+            INSERT INTO ligne_inventaire (inventaire_id, article_id, quantite_theorique, cmup, quantite_comptee, motif_ecart_id, commentaire)
+            VALUES (v_inventaire, l.article_id, l.quantite, l.cmup, l.quantite + l.ecart, pg_temp.ref('motif_ecart', l.motif), l.commentaire);
+            -- comme StockService.ajusterInventaire : l'ecart entre ou sort au CMUP, sans le modifier
+            IF d.statut = 'VALIDE' AND l.ecart <> 0 THEN
+                UPDATE stock SET quantite = quantite + l.ecart, date_maj = CURRENT_TIMESTAMP
+                WHERE article_id = l.article_id RETURNING quantite, cmup INTO v_stock;
+                v_part := pg_temp.varier_entrepot(l.article_id, v_entrepot, l.ecart, CURRENT_TIMESTAMP::TIMESTAMP);
+                INSERT INTO mouvement_stock (article_id, entrepot_id, type_mouvement_id, quantite, cout_unitaire, quantite_apres,
+                                             quantite_apres_entrepot, cmup_apres, reference, inventaire_id, utilisateur_id)
+                VALUES (l.article_id, v_entrepot,
+                        pg_temp.ref('type_mouvement', CASE WHEN l.ecart > 0 THEN 'AJUSTEMENT_POSITIF' ELSE 'AJUSTEMENT_NEGATIF' END),
+                        ABS(l.ecart), v_stock.cmup, v_stock.quantite, v_part, v_stock.cmup, v_numero, v_inventaire, v_checker);
+            END IF;
+        END LOOP;
+        DROP TABLE dev_ligne;
     END LOOP;
 END
 $dev$;
