@@ -24,6 +24,7 @@ public interface VenteRepository extends JpaRepository<Vente, Long> {
     @Query("""
             select distinct v from Vente v
             join fetch v.client
+            join fetch v.entrepot
             join fetch v.vendeur
             left join fetch v.controleur
             left join fetch v.lignes l

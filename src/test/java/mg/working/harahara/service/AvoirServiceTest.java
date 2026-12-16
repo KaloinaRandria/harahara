@@ -79,7 +79,7 @@ class AvoirServiceTest {
         when(connecte.trouver("checker")).thenReturn(checker);
         when(connecte.trouver("admin")).thenReturn(admin);
         service = new AvoirService(avoirs, ventes, connecte, venteService,
-                mock(StockService.class), mock(NumerotationService.class));
+                mock(EntrepotService.class), mock(StockService.class), mock(NumerotationService.class));
     }
 
     /** Chaque piece vaut 401 TTC arrondie ; le dernier avoir n'en credite que 399 pour tomber sur 1 201. */

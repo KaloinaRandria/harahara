@@ -13,7 +13,8 @@ import java.util.List;
 public record TableauAccueil(ATraiter aTraiter, Ventes ventes, Atelier atelier) {
 
     /** Ce qui attend une action, a ce jour. */
-    public record ATraiter(long receptions, long ventes, long fabrications, long commandesEnRetard, long ruptures) {
+    public record ATraiter(long receptions, long ventes, long fabrications, long inventaires,
+                           long commandesEnRetard, long ruptures) {
     }
 
     // ===================== Ventes et argent =====================

@@ -33,7 +33,7 @@
 
     <!-- ===== A traiter, a ce jour (selon le role) ===== -->
     <h2 class="h6 mb-2">À traiter</h2>
-    <div class="row row-cols-2 row-cols-md-3 row-cols-xl-5 g-3 mb-4">
+    <div class="row row-cols-2 row-cols-md-3 row-cols-xl-6 g-3 mb-4">
         <div class="col" th:if="${ouvreAchats or v != null}">
             <th:block th:replace="~{fragments/accueil :: tuile((${ouvreAchats} ? @{/achats/receptions(statut='A_VALIDER')} : null),
                 'bi-box-arrow-in-down', 'Réceptions à valider', ${at.receptions()}, 'avant l’entrée en stock', 'icone-orange')}"></th:block>
@@ -45,6 +45,10 @@
         <div class="col" th:if="${ouvreFabrication or v != null}">
             <th:block th:replace="~{fragments/accueil :: tuile((${ouvreFabrication} ? @{/fabrication/ordres(aValider=true)} : null),
                 'bi-hammer', 'Fabrications à contrôler', ${at.fabrications()}, 'remises et clôtures', 'icone-orange')}"></th:block>
+        </div>
+        <div class="col" th:if="${ouvreInventaires}">
+            <th:block th:replace="~{fragments/accueil :: tuile((${ouvreInventaires} ? @{/stock/inventaires(statut='A_VALIDER')} : null),
+                'bi-clipboard-check', 'Inventaires à valider', ${at.inventaires()}, 'écarts à contrôler', 'icone-orange')}"></th:block>
         </div>
         <div class="col" th:if="${ouvreAchats or v != null}">
             <th:block th:replace="~{fragments/accueil :: tuile((${ouvreAchats} ? @{/achats/commandes(retard=true)} : null),

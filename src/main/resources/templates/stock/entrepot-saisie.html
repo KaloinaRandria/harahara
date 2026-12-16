@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="fr"
+      xmlns:th="http://www.thymeleaf.org"
+      xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout}">
+<head>
+    <title th:text="${entrepot.id == null} ? 'Nouvel entrepôt' : 'Modifier l\'entrepôt'">Entrepôt</title>
+</head>
+<body>
+<h1 layout:fragment="titre-page" class="h5 mb-0"
+    th:text="${entrepot.id == null} ? 'Nouvel entrepôt' : 'Modifier ' + ${entrepot.nom}">Entrepôt</h1>
+
+<main layout:fragment="content">
+    <div class="card border-0 shadow-sm">
+        <div class="card-body p-4">
+            <form th:action="@{/stock/entrepots/enregistrer}" th:object="${entrepot}" method="post" novalidate>
+                <input type="hidden" th:field="*{id}">
+                <div class="row g-3">
+                    <div class="col-md-5">
+                        <label for="nom" class="form-label">Nom <span class="text-danger">*</span></label>
+                        <input type="text" th:field="*{nom}" class="form-control" maxlength="100" autofocus
+                               th:classappend="${#fields.hasErrors('nom')} ? 'is-invalid'">
+                        <div class="invalid-feedback" th:errors="*{nom}">Erreur</div>
+                    </div>
+                    <div class="col-md-7">
+                        <label for="adresse" class="form-label">Adresse</label>
+                        <input type="text" th:field="*{adresse}" class="form-control" maxlength="255"
+                               th:classappend="${#fields.hasErrors('adresse')} ? 'is-invalid'">
+                        <div class="invalid-feedback" th:errors="*{adresse}">Erreur</div>
+                    </div>
+                </div>
+                <div class="d-flex gap-2 mt-4">
+                    <button type="submit" class="btn btn-primary"><i class="bi bi-check-lg"></i> Enregistrer</button>
+                    <a th:href="@{/stock/entrepots}" class="btn btn-outline-secondary">Annuler</a>
+                </div>
+            </form>
+        </div>
+    </div>
+</main>
+</body>
+</html>

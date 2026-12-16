@@ -28,6 +28,26 @@ BEGIN
 END
 $f$ LANGUAGE plpgsql;
 
+-- Entrepot propose par defaut : tous les documents de ce script y sont rattaches
+CREATE OR REPLACE FUNCTION pg_temp.entrepot_principal() RETURNS BIGINT AS $f$
+    SELECT id FROM entrepot WHERE principal;
+$f$ LANGUAGE sql;
+
+-- Part d'un entrepot dans le stock d'un article (creee au besoin) ; retourne la quantite obtenue
+CREATE OR REPLACE FUNCTION pg_temp.varier_entrepot(p_article BIGINT, p_entrepot BIGINT, p_variation NUMERIC,
+                                                   p_quand TIMESTAMP) RETURNS NUMERIC AS $f$
+DECLARE
+    v_quantite NUMERIC;
+BEGIN
+    INSERT INTO stock_entrepot (article_id, entrepot_id, quantite, date_maj) VALUES (p_article, p_entrepot, 0, p_quand)
+    ON CONFLICT (article_id, entrepot_id) DO NOTHING;
+    UPDATE stock_entrepot SET quantite = quantite + p_variation, date_maj = p_quand
+    WHERE article_id = p_article AND entrepot_id = p_entrepot
+    RETURNING quantite INTO v_quantite;
+    RETURN v_quantite;
+END
+$f$ LANGUAGE plpgsql;
+
 CREATE OR REPLACE FUNCTION pg_temp.sim_numero(p_prefixe TEXT, p_date DATE) RETURNS TEXT AS $f$
     INSERT INTO numerotation (prefixe, annee, dernier) VALUES (p_prefixe, EXTRACT(YEAR FROM p_date)::INT, 1)
     ON CONFLICT (prefixe, annee) DO UPDATE SET dernier = numerotation.dernier + 1
@@ -53,9 +73,11 @@ BEGIN
                          quantite = quantite + p_qte, date_maj = p_quand
         WHERE article_id = p_article RETURNING quantite, cmup INTO v_stock;
     END IF;
-    INSERT INTO mouvement_stock (article_id, type_mouvement_id, quantite, cout_unitaire, quantite_apres, cmup_apres,
+    INSERT INTO mouvement_stock (article_id, entrepot_id, quantite_apres_entrepot, type_mouvement_id, quantite, cout_unitaire, quantite_apres, cmup_apres,
                                  reference, utilisateur_id, date_mouvement, vente_id, avoir_id, reception_id, ordre_fabrication_id)
-    VALUES (p_article, pg_temp.ref('type_mouvement', p_type), p_qte, v_cout, v_stock.quantite, v_stock.cmup,
+    VALUES (p_article, pg_temp.entrepot_principal(),
+            pg_temp.varier_entrepot(p_article, pg_temp.entrepot_principal(),
+                                    CASE WHEN p_type LIKE 'SORTIE%' THEN -p_qte ELSE p_qte END, p_quand), pg_temp.ref('type_mouvement', p_type), p_qte, v_cout, v_stock.quantite, v_stock.cmup,
             p_reference, p_utilisateur, p_quand, p_vente, p_avoir, p_reception, p_ordre);
     RETURN v_cout;
 END
@@ -182,8 +204,8 @@ BEGIN
             VALUES (v_numero, f.id, v_jour - 6, v_jour, pg_temp.ref('statut_commande', 'RECUE'), 'Simulation', v_maker, v_jour - 6)
             RETURNING id INTO v_commande;
             v_numero := pg_temp.sim_numero('BR', v_jour);
-            INSERT INTO reception (numero, commande_id, date_reception, statut_id, saisi_par_id, date_saisie, valide_par_id, date_validation)
-            VALUES (v_numero, v_commande, v_jour, pg_temp.ref('statut_reception', 'VALIDEE'), v_maker, v_jour + TIME '06:30',
+            INSERT INTO reception (numero, commande_id, entrepot_id, date_reception, statut_id, saisi_par_id, date_saisie, valide_par_id, date_validation)
+            VALUES (v_numero, v_commande, pg_temp.entrepot_principal(), v_jour, pg_temp.ref('statut_reception', 'VALIDEE'), v_maker, v_jour + TIME '06:30',
                     v_checker, v_jour + TIME '07:00')
             RETURNING id INTO v_reception;
 
@@ -210,8 +232,8 @@ BEGIN
         -- ----- 10 h : ventes -----
         FOR i IN 1..FLOOR(v_activite * 1.3 + random())::INT LOOP
             SELECT * INTO c FROM sim_client ORDER BY random() LIMIT 1;
-            INSERT INTO vente (client_id, date_vente, statut_id, taux_tva, observations, vendeur_id, date_creation)
-            VALUES (c.client_id, v_jour, pg_temp.ref('statut_vente', 'BROUILLON'), v_tva, 'Simulation', v_vendeur, v_jour + TIME '10:00')
+            INSERT INTO vente (client_id, entrepot_id, date_vente, statut_id, taux_tva, observations, vendeur_id, date_creation)
+            VALUES (c.client_id, pg_temp.entrepot_principal(), v_jour, pg_temp.ref('statut_vente', 'BROUILLON'), v_tva, 'Simulation', v_vendeur, v_jour + TIME '10:00')
             RETURNING id INTO v_vente;
 
             FOR a IN SELECT s.*, x.unite_id, x.unite_achat_id FROM sim_article s JOIN article x ON x.id = s.article_id
@@ -282,9 +304,9 @@ BEGIN
                 v_ht := ROUND(p.prix_unitaire_ht);
                 v_ttc := v_ht + ROUND(v_ht * v_tva / 100);
                 v_numero := pg_temp.sim_numero('AV', v_jour);
-                INSERT INTO avoir (numero, vente_id, date_avoir, motif, taux_tva, total_ht, total_tva, total_ttc, cout_total,
+                INSERT INTO avoir (numero, vente_id, entrepot_id, date_avoir, motif, taux_tva, total_ht, total_tva, total_ttc, cout_total,
                                    saisi_par_id, date_creation)
-                VALUES (v_numero, p.vente_id, v_jour, 'Retour client', v_tva, v_ht, v_ttc - v_ht, v_ttc,
+                VALUES (v_numero, p.vente_id, pg_temp.entrepot_principal(), v_jour, 'Retour client', v_tva, v_ht, v_ttc - v_ht, v_ttc,
                         ROUND(p.quantite_par_unite * p.cout_unitaire), v_checker, v_jour + TIME '16:00')
                 RETURNING id INTO v_avoir;
                 INSERT INTO ligne_avoir (avoir_id, ligne_vente_id, quantite, montant_ht, retour_stock)
@@ -312,10 +334,10 @@ BEGIN
                 v_ratee := CASE WHEN random() < 0.45 THEN 1 + FLOOR(random() * 2) ELSE 0 END;
                 v_main := v_qte * 2000;
                 v_numero := pg_temp.sim_numero('OF', v_jour);
-                INSERT INTO ordre_fabrication (numero, article_id, ouvrier_id, date_ordre, quantite_prevue, statut_id, observations,
+                INSERT INTO ordre_fabrication (numero, entrepot_id, entrepot_produit_id, article_id, ouvrier_id, date_ordre, quantite_prevue, statut_id, observations,
                                                cree_par_id, date_creation, remise_validee_par_id, date_remise, quantite_bonne,
                                                quantite_ratee, main_oeuvre, cloture_saisie_par_id, date_saisie_cloture)
-                SELECT v_numero, a.article_id, o.id, v_jour, v_qte, pg_temp.ref('statut_fabrication', 'EN_COURS'), 'Simulation',
+                SELECT v_numero, pg_temp.entrepot_principal(), pg_temp.entrepot_principal(), a.article_id, o.id, v_jour, v_qte, pg_temp.ref('statut_fabrication', 'EN_COURS'), 'Simulation',
                        v_maker, v_jour + TIME '07:30', v_checker, v_jour + TIME '08:00', v_qte - v_ratee,
                        v_ratee, v_main, v_maker, v_jour + TIME '16:45'
                 FROM ouvrier o WHERE o.actif ORDER BY random() LIMIT 1

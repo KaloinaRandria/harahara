@@ -79,6 +79,8 @@
                     <dl class="row mb-0">
                         <dt class="col-5 fw-normal text-muted">Date de réception</dt>
                         <dd class="col-7 mb-1" th:text="${#temporals.format(r.dateReception, 'dd/MM/yyyy')}">date</dd>
+                        <dt class="col-5 fw-normal text-muted">Entrepôt</dt>
+                        <dd class="col-7 mb-1" th:text="${r.entrepot.nom}">Entrepôt</dd>
                         <dt class="col-5 fw-normal text-muted" th:text="'Valeur reçue' + ${ht}">Valeur reçue</dt>
                         <dd class="col-7 mb-1 fw-semibold"
                             th:text="${#numbers.formatDecimal(r.valeurRecue, 1, 'WHITESPACE', 2, 'COMMA')} + ' MGA'">0</dd>

@@ -56,6 +56,7 @@ public class AccueilController {
         model.addAttribute("ouvreVentes", aUnRole(authentication, "ADMIN", "VENDEUR"));
         model.addAttribute("ouvreFabrication", aUnRole(authentication, "ADMIN", "GESTIONNAIRE_STOCK"));
         model.addAttribute("ouvreStock", aUnRole(authentication, "ADMIN", "ACHETEUR", "GESTIONNAIRE_STOCK"));
+        model.addAttribute("ouvreInventaires", aUnRole(authentication, "ADMIN", "ACHETEUR", "GESTIONNAIRE_STOCK", "CHECKER"));
         return "index";
     }
 

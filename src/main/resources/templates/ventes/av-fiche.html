@@ -32,6 +32,7 @@
                 · client <strong th:text="${a.vente.client.nom}">Client</strong>
                 · <span th:text="${#temporals.format(a.dateAvoir, 'dd/MM/yyyy')}">date</span>
                 · émis par <span th:text="${a.saisiPar.nomComplet}">Nom</span>
+                <th:block th:if="${#lists.contains(a.lignes.![retourStock], true)}">· retour dans <span th:text="${a.entrepot.nom}">entrepôt</span></th:block>
             </div>
         </div>
         <div class="d-flex flex-wrap gap-2">

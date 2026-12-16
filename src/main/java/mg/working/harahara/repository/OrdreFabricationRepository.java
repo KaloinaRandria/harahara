@@ -22,6 +22,8 @@ public interface OrdreFabricationRepository extends JpaRepository<OrdreFabricati
             select distinct o from OrdreFabrication o
             join fetch o.article
             join fetch o.ouvrier
+            join fetch o.entrepot
+            left join fetch o.entrepotProduit
             join fetch o.creePar
             left join fetch o.remiseValideePar
             left join fetch o.clotureSaisiePar

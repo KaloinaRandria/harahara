@@ -54,6 +54,7 @@ public class VenteService {
     private final ArticleRepository articleRepository;
     private final UtilisateurConnecteService utilisateurConnecte;
     private final ParametreService parametreService;
+    private final EntrepotService entrepotService;
     private final StockService stockService;
     private final NumerotationService numerotationService;
 
@@ -106,6 +107,7 @@ public class VenteService {
         form.setId(vente.getId());
         form.setVersion(vente.getVersion());
         form.setClientId(vente.getClient().getId());
+        form.setEntrepotId(vente.getEntrepot().getId());
         form.setObservations(vente.getObservations());
         vente.getLignes().forEach(l -> form.getLignes().add(
                 new LigneVenteForm(l.getArticle().getId(), l.isConditionnee(),
@@ -150,6 +152,7 @@ public class VenteService {
         }
 
         vente.setClient(client);
+        vente.setEntrepot(entrepotService.choisir(form.getEntrepotId(), vente.getEntrepot(), "entrepotId"));
         vente.setObservations(texte(form.getObservations()));
         vente.setTauxTva(parametreService.obtenir().getTauxTva());
         vente.setDateVente(LocalDate.now());
@@ -289,22 +292,13 @@ public class VenteService {
         return motifs;
     }
 
-    /** Quantites demandees, cumulees par article en unites de stock (piece + paquet), contre le disponible. */
+    /** Quantites demandees, cumulees par article en unites de stock (piece + paquet), contre le disponible de l'entrepot. */
     private void verifierDisponibilite(Vente vente) {
         Map<Article, BigDecimal> demandes = new LinkedHashMap<>();
         for (LigneVente l : vente.getLignes()) {
             demandes.merge(l.getArticle(), l.getQuantiteEnStock(), BigDecimal::add);
         }
-        Map<Long, BigDecimal> dispo = stockService.disponibles(demandes.keySet().stream().map(Article::getId).toList());
-        demandes.forEach((article, demande) -> {
-            BigDecimal disponible = dispo.getOrDefault(article.getId(), BigDecimal.ZERO);
-            if (disponible.compareTo(demande) < 0) {
-                String unite = article.getUnite().getLibelle().toLowerCase();
-                throw new RegleMetierException("Stock insuffisant pour " + article.getReference() + " : "
-                        + disponible.stripTrailingZeros().toPlainString() + " " + unite + "(s) disponible(s), "
-                        + demande.stripTrailingZeros().toPlainString() + " demandée(s).");
-            }
-        });
+        demandes.forEach((article, demande) -> stockService.verifierDisponible(article, vente.getEntrepot(), demande));
     }
 
     /**

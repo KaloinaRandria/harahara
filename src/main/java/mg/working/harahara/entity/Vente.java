@@ -46,6 +46,11 @@ public class Vente {
     @JoinColumn(name = "client_id")
     private Client client;
 
+    /** D'ou sortent les articles : un seul entrepot par vente. */
+    @ManyToOne(fetch = FetchType.EAGER, optional = false)
+    @JoinColumn(name = "entrepot_id")
+    private Entrepot entrepot;
+
     @Column(name = "date_vente", nullable = false)
     private LocalDate dateVente = LocalDate.now();
 

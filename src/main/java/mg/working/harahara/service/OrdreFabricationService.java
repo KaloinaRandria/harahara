@@ -57,6 +57,7 @@ public class OrdreFabricationService {
     private final ReferentielService referentielService;
     private final UtilisateurConnecteService utilisateurConnecte;
     private final NumerotationService numerotationService;
+    private final EntrepotService entrepotService;
     private final StockService stockService;
 
     // ===================== Lecture =====================
@@ -90,6 +91,7 @@ public class OrdreFabricationService {
         form.setVersion(ordre.getVersion());
         form.setArticleId(ordre.getArticle().getId());
         form.setOuvrierId(ordre.getOuvrier().getId());
+        form.setEntrepotId(ordre.getEntrepot().getId());
         form.setDateOrdre(ordre.getDateOrdre());
         form.setQuantitePrevue(Nombres.sansZeros(ordre.getQuantitePrevue()));
         form.setObservations(ordre.getObservations());
@@ -110,6 +112,8 @@ public class OrdreFabricationService {
                 ordre.getQuantiteBonne() == null ? ordre.getQuantitePrevue() : ordre.getQuantiteBonne()));
         form.setQuantiteRatee(ordre.getQuantiteRatee() == null ? BigDecimal.ZERO
                 : Nombres.sansZeros(ordre.getQuantiteRatee()));
+        form.setEntrepotProduitId((ordre.getEntrepotProduit() == null ? entrepotService.principal()
+                : ordre.getEntrepotProduit()).getId());
         form.setMainOeuvre(Nombres.sansZeros(ordre.getMainOeuvre()));
         form.setObservations(ordre.getObservationsCloture());
         for (LigneOrdreFabrication ligne : ordre.getLignes()) {
@@ -163,6 +167,7 @@ public class OrdreFabricationService {
             throw new RegleMetierException("ouvrierId", "Cet ouvrier est désactivé");
         }
         ordre.setOuvrier(ouvrier);
+        ordre.setEntrepot(entrepotService.choisir(form.getEntrepotId(), ordre.getEntrepot(), "entrepotId"));
         ordre.setDateOrdre(form.getDateOrdre());
         ordre.setQuantitePrevue(form.getQuantitePrevue());
         ordre.setObservations(texte(form.getObservations()));
@@ -207,6 +212,8 @@ public class OrdreFabricationService {
 
         ordre.setQuantiteBonne(form.getQuantiteBonne());
         ordre.setQuantiteRatee(form.getQuantiteRatee());
+        ordre.setEntrepotProduit(entrepotService.choisir(form.getEntrepotProduitId(), ordre.getEntrepotProduit(),
+                "entrepotProduitId"));
         ordre.setMainOeuvre(form.getMainOeuvre() == null ? BigDecimal.ZERO : form.getMainOeuvre());
         ordre.setObservationsCloture(texte(form.getObservations()));
         appliquerRetours(form, ordre);

@@ -30,6 +30,7 @@
                 Client <strong th:text="${v.client.nom}">Client</strong>
                 · vendeur <span th:text="${v.vendeur.nomComplet}">Nom</span>
                 · <span th:text="${#temporals.format(v.dateVente, 'dd/MM/yyyy')}">date</span>
+                · <i class="bi bi-building"></i> <span th:text="${v.entrepot.nom}">Entrepôt</span>
             </div>
         </div>
         <div class="d-flex flex-wrap gap-2">

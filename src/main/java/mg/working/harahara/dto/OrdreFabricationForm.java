@@ -30,6 +30,10 @@ public class OrdreFabricationForm {
     @NotNull(message = "Choisissez un ouvrier")
     private Long ouvrierId;
 
+    /** D'ou sortent les matieres. */
+    @NotNull(message = "Choisissez un entrepôt")
+    private Long entrepotId;
+
     @NotNull(message = "Date obligatoire")
     @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
     private LocalDate dateOrdre = LocalDate.now();

@@ -50,6 +50,7 @@ public class AccueilService {
     private final VenteService venteService;
     private final ReceptionService receptionService;
     private final OrdreFabricationService ordreService;
+    private final InventaireService inventaireService;
     private final CommandeAchatRepository commandeRepository;
     private final StockRepository stockRepository;
     private final EncaissementRepository encaissementRepository;
@@ -65,7 +66,8 @@ public class AccueilService {
             throw new RegleMetierException("La date de début doit être antérieure ou égale à la date de fin.");
         }
         ATraiter aTraiter = new ATraiter(receptionService.nombreAValider(), venteService.nombreAValider(),
-                ordreService.nombreAValider(), commandeRepository.count(CommandeAchatSpecifications.enRetard(true)),
+                ordreService.nombreAValider(), inventaireService.nombreAValider(),
+                commandeRepository.count(CommandeAchatSpecifications.enRetard(true)),
                 stockRepository.compterRuptures());
         return new TableauAccueil(aTraiter, financier ? ventes(periode) : null,
                 atelier ? atelier(financier, periode) : null);

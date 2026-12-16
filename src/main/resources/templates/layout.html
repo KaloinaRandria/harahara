@@ -90,8 +90,8 @@
             </ul>
         </th:block>
 
-        <th:block sec:authorize="hasAnyRole('ADMIN','VENDEUR','ACHETEUR','GESTIONNAIRE_STOCK')">
-            <div class="titre-section">Ventes &amp; stock</div>
+        <th:block sec:authorize="hasAnyRole('ADMIN','VENDEUR')">
+            <div class="titre-section">Ventes</div>
             <ul class="nav flex-column">
                 <li sec:authorize="hasAnyRole('ADMIN','VENDEUR')">
                     <a class="nav-link d-flex align-items-center" th:href="@{/ventes}"
@@ -120,10 +120,33 @@
                        th:classappend="${urlCourante == '/clients/creances'} ? 'active'">
                         <i class="bi bi-hourglass-split"></i> Créances</a>
                 </li>
+            </ul>
+        </th:block>
+
+        <th:block sec:authorize="hasAnyRole('ADMIN','ACHETEUR','GESTIONNAIRE_STOCK','CHECKER')">
+            <div class="titre-section">Stock</div>
+            <ul class="nav flex-column">
                 <li sec:authorize="hasAnyRole('ADMIN','ACHETEUR','GESTIONNAIRE_STOCK')">
                     <a class="nav-link" th:href="@{/stock}"
-                       th:classappend="${#strings.startsWith(urlCourante, '/stock')} ? 'active'">
-                        <i class="bi bi-box-seam"></i> Stock</a>
+                       th:classappend="${urlCourante == '/stock' or #strings.startsWith(urlCourante, '/stock/articles')} ? 'active'">
+                        <i class="bi bi-box-seam"></i> État du stock</a>
+                </li>
+                <li sec:authorize="hasAnyRole('ADMIN','ACHETEUR','GESTIONNAIRE_STOCK')">
+                    <a class="nav-link" th:href="@{/stock/transferts}"
+                       th:classappend="${#strings.startsWith(urlCourante, '/stock/transferts')} ? 'active'">
+                        <i class="bi bi-arrow-left-right"></i> Transferts</a>
+                </li>
+                <li>
+                    <a class="nav-link d-flex align-items-center" th:href="@{/stock/inventaires}"
+                       th:classappend="${#strings.startsWith(urlCourante, '/stock/inventaires')} ? 'active'">
+                        <i class="bi bi-clipboard-check"></i> Inventaires
+                        <span th:if="${inventairesAValider > 0}" class="badge rounded-pill text-bg-warning ms-auto"
+                              th:text="${inventairesAValider}" title="Inventaires à valider">1</span></a>
+                </li>
+                <li sec:authorize="hasAnyRole('ADMIN','ACHETEUR','GESTIONNAIRE_STOCK')">
+                    <a class="nav-link" th:href="@{/stock/entrepots}"
+                       th:classappend="${#strings.startsWith(urlCourante, '/stock/entrepots')} ? 'active'">
+                        <i class="bi bi-building"></i> Entrepôts</a>
                 </li>
             </ul>
         </th:block>

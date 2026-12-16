@@ -43,6 +43,30 @@ public interface StockRepository extends JpaRepository<Stock, Long> {
             """)
     Page<Stock> rechercherRuptures(@Param("texte") String texte, Pageable pageable);
 
+    /** Articles en stock dans un entrepot. */
+    @EntityGraph(type = EntityGraph.EntityGraphType.LOAD, attributePaths = "article")
+    @Query("""
+            select s from Stock s
+            where exists (select 1 from StockEntrepot se
+                          where se.article = s.article and se.entrepot.id = :entrepotId and se.quantite > 0)
+              and (lower(s.article.reference) like lower(concat('%', :texte, '%'))
+                   or lower(s.article.designation) like lower(concat('%', :texte, '%')))
+            """)
+    Page<Stock> rechercherEntrepot(@Param("texte") String texte, @Param("entrepotId") Long entrepotId, Pageable pageable);
+
+    /** Articles actifs deja passes par l'entrepot et tombes a 0 dans celui-ci (il peut en rester ailleurs). */
+    @EntityGraph(type = EntityGraph.EntityGraphType.LOAD, attributePaths = "article")
+    @Query("""
+            select s from Stock s
+            where s.article.actif = true
+              and exists (select 1 from StockEntrepot se
+                          where se.article = s.article and se.entrepot.id = :entrepotId and se.quantite <= 0)
+              and (lower(s.article.reference) like lower(concat('%', :texte, '%'))
+                   or lower(s.article.designation) like lower(concat('%', :texte, '%')))
+            """)
+    Page<Stock> rechercherRupturesEntrepot(@Param("texte") String texte, @Param("entrepotId") Long entrepotId,
+                                           Pageable pageable);
+
     @Query("select count(s) from Stock s where s.quantite <= 0 and s.article.actif = true")
     long compterRuptures();
 
