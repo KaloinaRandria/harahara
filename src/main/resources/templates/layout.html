@@ -95,15 +95,30 @@
             <ul class="nav flex-column">
                 <li sec:authorize="hasAnyRole('ADMIN','VENDEUR')">
                     <a class="nav-link d-flex align-items-center" th:href="@{/ventes}"
-                       th:classappend="${#strings.startsWith(urlCourante, '/ventes')} ? 'active'">
+                       th:classappend="${#strings.startsWith(urlCourante, '/ventes') and !#strings.startsWith(urlCourante, '/ventes/avoirs') and !#strings.startsWith(urlCourante, '/ventes/encaissements')} ? 'active'">
                         <i class="bi bi-receipt"></i> Ventes
                         <span th:if="${ventesAValider > 0}" class="badge rounded-pill text-bg-warning ms-auto"
                               th:text="${ventesAValider}" title="Ventes à contrôler">1</span></a>
                 </li>
                 <li sec:authorize="hasAnyRole('ADMIN','VENDEUR')">
+                    <a class="nav-link" th:href="@{/ventes/encaissements}"
+                       th:classappend="${#strings.startsWith(urlCourante, '/ventes/encaissements')} ? 'active'">
+                        <i class="bi bi-cash-coin"></i> Encaissements</a>
+                </li>
+                <li sec:authorize="hasAnyRole('ADMIN','VENDEUR')">
+                    <a class="nav-link" th:href="@{/ventes/avoirs}"
+                       th:classappend="${#strings.startsWith(urlCourante, '/ventes/avoirs')} ? 'active'">
+                        <i class="bi bi-arrow-counterclockwise"></i> Avoirs</a>
+                </li>
+                <li sec:authorize="hasAnyRole('ADMIN','VENDEUR')">
                     <a class="nav-link" th:href="@{/clients}"
-                       th:classappend="${#strings.startsWith(urlCourante, '/clients')} ? 'active'">
+                       th:classappend="${#strings.startsWith(urlCourante, '/clients') and urlCourante != '/clients/creances'} ? 'active'">
                         <i class="bi bi-person-lines-fill"></i> Clients</a>
+                </li>
+                <li sec:authorize="hasAnyRole('ADMIN','VENDEUR')">
+                    <a class="nav-link" th:href="@{/clients/creances}"
+                       th:classappend="${urlCourante == '/clients/creances'} ? 'active'">
+                        <i class="bi bi-hourglass-split"></i> Créances</a>
                 </li>
                 <li sec:authorize="hasAnyRole('ADMIN','ACHETEUR','GESTIONNAIRE_STOCK')">
                     <a class="nav-link" th:href="@{/stock}"

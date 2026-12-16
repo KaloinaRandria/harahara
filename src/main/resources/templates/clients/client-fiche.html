@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="fr"
+      xmlns:th="http://www.thymeleaf.org"
+      xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout}">
+<head>
+    <title th:text="${client.nom}">Client</title>
+</head>
+<body>
+<h1 layout:fragment="titre-page" class="h5 mb-0">
+    <a th:href="@{/clients}" class="text-decoration-none text-muted">Clients</a>
+    <i class="bi bi-chevron-right small text-muted"></i>
+    <span th:text="${client.nom}">Client</span>
+</h1>
+
+<main layout:fragment="content">
+    <div th:replace="~{fragments/commun :: alertes}"></div>
+
+    <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
+        <div>
+            <h2 class="h4 mb-1">
+                <span th:text="${client.nom}">Client</span>
+                <span th:replace="~{fragments/commun :: badgeStatut(${client.actif})}"></span>
+            </h2>
+            <div class="text-muted small">
+                <span th:text="${client.type.libelle}">Particulier</span>
+                <th:block th:if="${client.telephone}">· <span th:text="${client.telephone}">tel</span></th:block>
+                <th:block th:if="${client.email}">· <a th:href="'mailto:' + ${client.email}" th:text="${client.email}">email</a></th:block>
+                <th:block th:if="${client.adresse}">· <span th:text="${client.adresse}">adresse</span></th:block>
+            </div>
+            <div class="text-muted small" th:if="${client.nif != null or client.stat != null}">
+                <span th:if="${client.nif}" th:text="'NIF ' + ${client.nif}">NIF</span>
+                <span th:if="${client.stat}" th:text="'STAT ' + ${client.stat}">STAT</span>
+            </div>
+        </div>
+        <a th:href="@{/clients/{id}/modifier(id=${client.id})}" class="btn btn-outline-primary"><i class="bi bi-pencil"></i> Modifier</a>
+    </div>
+
+    <div class="card border-0 shadow-sm">
+        <div class="card-body">
+            <div class="row g-3 text-center">
+                <div class="col-12 col-md-4">
+                    <div class="small text-muted">Encours (reste à payer)</div>
+                    <div class="fs-5 fw-bold" th:classappend="${encours.compareTo(client.plafondCredit) > 0} ? 'text-danger'"
+                         th:text="${#numbers.formatDecimal(encours, 1, 'WHITESPACE', 2, 'COMMA')} + ' MGA'">0</div>
+                </div>
+                <div class="col-6 col-md-4">
+                    <div class="small text-muted">Plafond de crédit</div>
+                    <div class="fw-semibold" th:if="${client.creditAutorise}" th:text="${#numbers.formatDecimal(client.plafondCredit, 1, 'WHITESPACE', 2, 'COMMA')}">0</div>
+                    <div class="fw-semibold" th:unless="${client.creditAutorise}">Comptant</div>
+                </div>
+                <div class="col-6 col-md-4">
+                    <div class="small text-muted">Crédit disponible</div>
+                    <div class="fw-semibold" th:if="${client.creditAutorise}" th:text="${#numbers.formatDecimal(disponible, 1, 'WHITESPACE', 2, 'COMMA')}">0</div>
+                    <div class="fw-semibold text-muted" th:unless="${client.creditAutorise}">—</div>
+                </div>
+            </div>
+            <div th:if="${encours.compareTo(client.plafondCredit) > 0}" class="alert alert-warning small py-2 mb-0 mt-3">
+                <i class="bi bi-exclamation-triangle"></i>
+                <span th:text="${client.creditAutorise} ? 'Plafond de crédit dépassé : ses prochaines ventes passeront en contrôle.'
+                               : 'Client au comptant avec un reste à payer.'">Alerte</span>
+            </div>
+        </div>
+    </div>
+
+    <div class="card border-0 shadow-sm mt-3">
+        <div class="card-body">
+            <h3 class="h6">Factures impayées</h3>
+            <p th:if="${impayees.empty}" class="text-muted small mb-0">Aucune facture impayée</p>
+            <div class="table-responsive" th:unless="${impayees.empty}">
+                <table class="table table-sm align-middle mb-0">
+                    <thead class="table-light">
+                    <tr><th>N°</th><th>Date</th><th class="text-end" th:text="|Total${ttc}|">Total</th><th class="text-end">Reste à payer</th></tr>
+                    </thead>
+                    <tbody>
+                    <tr th:each="v : ${impayees.content}">
+                        <td><a class="ref text-decoration-none" th:href="@{/ventes/{id}(id=${v.id})}" th:text="${v.numero}">FV</a></td>
+                        <td th:text="${#temporals.format(v.dateVente, 'dd/MM/yyyy')}">date</td>
+                        <td class="text-end" th:text="${#numbers.formatDecimal(v.totalTtc, 1, 'WHITESPACE', 2, 'COMMA')}">0</td>
+                        <td class="text-end fw-semibold text-danger" th:text="${#numbers.formatDecimal(v.resteAPayer, 1, 'WHITESPACE', 2, 'COMMA')}">0</td>
+                    </tr>
+                    </tbody>
+                </table>
+            </div>
+            <a th:if="${impayees.totalElements > impayees.numberOfElements}" class="small"
+               th:href="@{/ventes(impayees=true,q=${client.nom})}"
+               th:text="'Voir les ' + ${impayees.totalElements} + ' factures impayées'">Voir tout</a>
+        </div>
+    </div>
+
+    <div class="card border-0 shadow-sm mt-3">
+        <div class="card-body">
+            <h3 class="h6">Derniers paiements</h3>
+            <p th:if="${encaissements.empty}" class="text-muted small mb-0">Aucun paiement enregistré</p>
+            <div class="table-responsive" th:unless="${encaissements.empty}">
+                <table class="table table-sm align-middle mb-0">
+                    <thead class="table-light">
+                    <tr><th>Date</th><th>Facture</th><th>Mode</th><th>Référence</th><th class="text-end">Montant</th></tr>
+                    </thead>
+                    <tbody>
+                    <tr th:each="l : ${encaissements}" th:classappend="${l.annule()} ? 'text-muted'">
+                        <td th:text="${#temporals.format(l.date(), 'dd/MM/yyyy')}">date</td>
+                        <td><a class="ref text-decoration-none" th:href="@{/ventes/{id}(id=${l.venteId()})}" th:text="${l.facture()}">FV</a></td>
+                        <td><i class="bi" th:classappend="${l.icone()}"></i> <span th:text="${l.mode()}">Mode</span></td>
+                        <td class="small text-break" th:text="${l.reference()}">ref</td>
+                        <td class="text-end text-nowrap">
+                            <span th:if="${l.remboursement()}" class="badge text-bg-warning">Remboursement</span>
+                            <span th:if="${l.annule()}" class="badge text-bg-secondary" th:title="${l.motifAnnulation()}">Annulé</span>
+                            <span class="fw-semibold" th:classappend="${l.annule()} ? 'text-decoration-line-through' : (${l.remboursement()} ? 'text-danger')"
+                                  th:text="(${l.remboursement()} ? '− ' : '') + ${#numbers.formatDecimal(l.montant(), 1, 'WHITESPACE', 2, 'COMMA')}">0</span>
+                        </td>
+                    </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div class="card border-0 shadow-sm mt-3" th:unless="${avoirs.empty}">
+        <div class="card-body">
+            <h3 class="h6">Derniers avoirs</h3>
+            <div class="table-responsive">
+                <table class="table table-sm align-middle mb-0">
+                    <thead class="table-light">
+                    <tr><th>N°</th><th>Date</th><th>Facture</th><th>Motif</th><th class="text-end" th:text="|Montant${ttc}|">Montant</th></tr>
+                    </thead>
+                    <tbody>
+                    <tr th:each="a : ${avoirs}">
+                        <td><a class="ref text-decoration-none" th:href="@{/ventes/avoirs/{id}(id=${a.id})}" th:text="${a.numero}">AV</a></td>
+                        <td th:text="${#temporals.format(a.dateAvoir, 'dd/MM/yyyy')}">date</td>
+                        <td><a class="ref text-decoration-none" th:href="@{/ventes/{id}(id=${a.vente.id})}" th:text="${a.vente.numero}">FV</a></td>
+                        <td class="small" th:text="${a.motif}">motif</td>
+                        <td class="text-end fw-semibold" th:text="${#numbers.formatDecimal(a.totalTtc, 1, 'WHITESPACE', 2, 'COMMA')}">0</td>
+                    </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div class="card border-0 shadow-sm mt-3" th:if="${client.observations}">
+        <div class="card-body small">
+            <h3 class="h6">Observations</h3>
+            <p class="mb-0" style="white-space: pre-line" th:text="${client.observations}">obs</p>
+        </div>
+    </div>
+</main>
+</body>
+</html>

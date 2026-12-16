@@ -174,7 +174,7 @@ FROM (VALUES
      ) AS c (nom, type, tel, email, adresse, nif, stat, plafond, actif)
 WHERE NOT EXISTS (SELECT 1 FROM client x WHERE LOWER(x.nom) = LOWER(c.nom));
 
--- Ventes : DEV-1 brouillon, DEV-2 a valider (se testent dans l'application) ; DEV-3 et DEV-4
+-- Ventes : DEV-1 brouillon, DEV-2 a valider (se testent dans l'application) ; DEV-3 a DEV-6
 -- sont inserees en brouillon puis facturees plus bas (sortie de stock, numero FV).
 -- Repere de rejeu : l'observation commence par « DEV- ».
 INSERT INTO vente (client_id, date_vente, statut_id, taux_tva, observations, motif_controle, vendeur_id)
@@ -185,7 +185,9 @@ FROM (VALUES
         ('Quincaillerie Analakely', 'A_VALIDER', 'maker',   'DEV-2 Clous au paquet et à la pièce, prix négocié',
          'ART-0004 (paquet) : remise de 18,52 % (plafond vendeur 10 %)'),
         ('Coopérative agricole Itasy', 'BROUILLON', 'vendeur', 'DEV-3 Facture à crédit : bêches, clous au paquet et à la pièce', NULL),
-        ('Rabe Hery',                  'BROUILLON', 'vendeur', 'DEV-4 Facture payée comptant', NULL)
+        ('Rabe Hery',                  'BROUILLON', 'vendeur', 'DEV-4 Facture payée comptant', NULL),
+        ('Rabe Hery',                  'BROUILLON', 'vendeur', 'DEV-5 Trop-perçu à rembourser', NULL),
+        ('Quincaillerie Analakely',    'BROUILLON', 'vendeur', 'DEV-6 Trop-perçu déjà remboursé', NULL)
      ) AS v (client, statut, vendeur, obs, motif)
 JOIN client c      ON c.nom = v.client
 JOIN utilisateur u ON u.username = v.vendeur
@@ -206,7 +208,9 @@ FROM (VALUES
         ('DEV-3 Facture à crédit : bêches, clous au paquet et à la pièce', 'ART-0003', FALSE,  5, 25000, 0.00, 25000),
         ('DEV-3 Facture à crédit : bêches, clous au paquet et à la pièce', 'ART-0004', TRUE,   2, 13500, 0.00, 13500),
         ('DEV-3 Facture à crédit : bêches, clous au paquet et à la pièce', 'ART-0004', FALSE, 40,   150, 0.00,   150),
-        ('DEV-4 Facture payée comptant',                                  'ART-0008', FALSE,  1, 21000, 0.00, 21000)
+        ('DEV-4 Facture payée comptant',                                  'ART-0008', FALSE,  1, 21000, 0.00, 21000),
+        ('DEV-5 Trop-perçu à rembourser',                                 'ART-0003', FALSE,  4, 25000, 0.00, 25000),
+        ('DEV-6 Trop-perçu déjà remboursé',                               'ART-0003', FALSE,  2, 25000, 0.00, 25000)
      ) AS l (obs, reference, paquet, quantite, catalogue, remise, net)
 JOIN vente v   ON v.observations = l.obs AND v.numero IS NULL
 JOIN article a ON a.reference = l.reference
@@ -219,8 +223,9 @@ FROM (SELECT vente_id, ROUND(SUM(quantite * prix_catalogue_ht)) AS brut, ROUND(S
       FROM ligne_vente GROUP BY vente_id) t
 WHERE t.vente_id = v.id AND v.numero IS NULL AND v.observations LIKE 'DEV-%';
 
--- Facturation de DEV-3 et DEV-4 (comme VenteService.finaliser) : numero FV, sortie de stock
--- en unites de stock au CMUP, cout fige sur la ligne, marge. Seulement si encore brouillon.
+-- Facturation de DEV-3 a DEV-6 (comme VenteService.finaliser) : numero FV, sortie de stock
+-- en unites de stock au CMUP, cout fige sur la ligne, marge. Seulement si encore brouillon et si
+-- le stock suffit (base de dev deja utilisee) : sinon la vente reste un brouillon.
 DO $dev$
 DECLARE
     v RECORD;
@@ -231,10 +236,19 @@ DECLARE
 BEGIN
     FOR v IN SELECT * FROM vente
              WHERE observations IN ('DEV-3 Facture à crédit : bêches, clous au paquet et à la pièce',
-                                    'DEV-4 Facture payée comptant')
+                                    'DEV-4 Facture payée comptant',
+                                    'DEV-5 Trop-perçu à rembourser',
+                                    'DEV-6 Trop-perçu déjà remboursé')
                AND statut_id = pg_temp.ref('statut_vente', 'BROUILLON')
              ORDER BY id
     LOOP
+        IF EXISTS (SELECT 1 FROM ligne_vente lv LEFT JOIN stock s ON s.article_id = lv.article_id
+                   WHERE lv.vente_id = v.id
+                   GROUP BY lv.article_id, s.quantite
+                   HAVING SUM(lv.quantite * lv.quantite_par_unite) > COALESCE(s.quantite, 0)) THEN
+            CONTINUE;
+        END IF;
+
         INSERT INTO numerotation (prefixe, annee, dernier)
         VALUES ('FV', EXTRACT(YEAR FROM CURRENT_DATE)::INT, 1)
         ON CONFLICT (prefixe, annee) DO UPDATE SET dernier = numerotation.dernier + 1
@@ -262,24 +276,35 @@ BEGIN
 END
 $dev$;
 
--- Paiements : DEV-3 payee en partie (MVola, a credit pour le reste), DEV-4 soldee en especes
-INSERT INTO paiement (vente_id, date_paiement, montant, mode_paiement_id, reference, saisi_par_id)
-SELECT v.id, CURRENT_DATE, p.montant, pg_temp.ref('mode_paiement', p.mode), p.reference, u.id
+-- Paiements : DEV-3 payee en partie (MVola, a credit pour le reste), DEV-4 et DEV-5 soldees en
+-- especes, DEV-6 soldee apres un premier paiement saisi par erreur puis annule par l'ADMIN
+-- (montant NULL = total de la facture, qui depend du taux de TVA)
+INSERT INTO paiement (vente_id, date_paiement, montant, mode_paiement_id, reference, saisi_par_id,
+                      annule, motif_annulation, annule_par_id, date_annulation)
+SELECT v.id, CURRENT_DATE, COALESCE(p.montant, v.total_ttc), pg_temp.ref('mode_paiement', p.mode), p.reference, u.id,
+       p.motif IS NOT NULL, p.motif, a.id, CASE WHEN p.motif IS NOT NULL THEN CURRENT_TIMESTAMP END
 FROM (VALUES
-        ('DEV-3 Facture à crédit : bêches, clous au paquet et à la pièce', 100000, 'MVOLA',   'MP-DEV-0001'),
-        ('DEV-4 Facture payée comptant',                                  25200, 'ESPECES', NULL)
-     ) AS p (obs, montant, mode, reference)
+        (1, 'DEV-3 Facture à crédit : bêches, clous au paquet et à la pièce', 100000, 'MVOLA',   'MP-DEV-0001', NULL),
+        (2, 'DEV-4 Facture payée comptant',                                   NULL, 'ESPECES', NULL,          NULL),
+        (3, 'DEV-5 Trop-perçu à rembourser',                                  NULL, 'ESPECES', NULL,          NULL),
+        (4, 'DEV-6 Trop-perçu déjà remboursé',                                5000, 'MVOLA',   'MP-DEV-0002', 'DEV Erreur de montant'),
+        (5, 'DEV-6 Trop-perçu déjà remboursé',                                NULL, 'MVOLA',   'MP-DEV-0003', NULL)
+     ) AS p (ordre, obs, montant, mode, reference, motif)
 JOIN vente v       ON v.observations = p.obs AND v.statut_id = pg_temp.ref('statut_vente', 'VALIDEE')
 JOIN utilisateur u ON u.username = 'vendeur'
-WHERE NOT EXISTS (SELECT 1 FROM paiement x WHERE x.vente_id = v.id);
+LEFT JOIN utilisateur a ON a.username = 'admin' AND p.motif IS NOT NULL
+WHERE NOT EXISTS (SELECT 1 FROM paiement x WHERE x.vente_id = v.id)
+ORDER BY p.ordre;
 
 UPDATE vente v SET montant_paye = p.total
 FROM (SELECT vente_id, SUM(montant) AS total FROM paiement WHERE NOT annule GROUP BY vente_id) p
 WHERE p.vente_id = v.id AND v.observations LIKE 'DEV-%';
 
--- Avoir sur DEV-3 (comme AvoirService.creer) : 1 beche rendue, retour en stock au cout de la facture
+-- Avoirs sur DEV-3, DEV-5 et DEV-6 (comme AvoirService.creer) : 1 beche rendue, retour en stock au
+-- cout de la facture. DEV-5 et DEV-6 etant deja payees, l'avoir laisse un trop-percu.
 DO $dev$
 DECLARE
+    d RECORD;
     v_vente RECORD;
     v_ligne RECORD;
     v_numero TEXT;
@@ -288,44 +313,66 @@ DECLARE
     v_tva NUMERIC;
     v_stock RECORD;
 BEGIN
-    SELECT * INTO v_vente FROM vente
-    WHERE observations = 'DEV-3 Facture à crédit : bêches, clous au paquet et à la pièce'
-      AND statut_id = pg_temp.ref('statut_vente', 'VALIDEE');
-    IF v_vente.id IS NULL OR EXISTS (SELECT 1 FROM avoir WHERE vente_id = v_vente.id) THEN
-        RETURN;
-    END IF;
-    SELECT lv.* INTO v_ligne FROM ligne_vente lv JOIN article a ON a.id = lv.article_id
-    WHERE lv.vente_id = v_vente.id AND a.reference = 'ART-0003';
+    FOR d IN SELECT * FROM (VALUES
+                (1, 'DEV-3 Facture à crédit : bêches, clous au paquet et à la pièce', 'DEV Retour client : bêche au manche fêlé'),
+                (2, 'DEV-5 Trop-perçu à rembourser', 'DEV Retour client : une bêche en trop'),
+                (3, 'DEV-6 Trop-perçu déjà remboursé', 'DEV Retour client : bêche non conforme')
+             ) AS x (ordre, obs, motif) ORDER BY ordre
+    LOOP
+        SELECT * INTO v_vente FROM vente
+        WHERE observations = d.obs
+          AND statut_id = pg_temp.ref('statut_vente', 'VALIDEE');
+        IF v_vente.id IS NULL OR EXISTS (SELECT 1 FROM avoir WHERE vente_id = v_vente.id) THEN
+            CONTINUE;
+        END IF;
+        SELECT lv.* INTO v_ligne FROM ligne_vente lv JOIN article a ON a.id = lv.article_id
+        WHERE lv.vente_id = v_vente.id AND a.reference = 'ART-0003';
 
-    INSERT INTO numerotation (prefixe, annee, dernier)
-    VALUES ('AV', EXTRACT(YEAR FROM CURRENT_DATE)::INT, 1)
-    ON CONFLICT (prefixe, annee) DO UPDATE SET dernier = numerotation.dernier + 1
-    RETURNING 'AV-' || annee || '-' || LPAD(dernier::TEXT, 4, '0') INTO v_numero;
+        INSERT INTO numerotation (prefixe, annee, dernier)
+        VALUES ('AV', EXTRACT(YEAR FROM CURRENT_DATE)::INT, 1)
+        ON CONFLICT (prefixe, annee) DO UPDATE SET dernier = numerotation.dernier + 1
+        RETURNING 'AV-' || annee || '-' || LPAD(dernier::TEXT, 4, '0') INTO v_numero;
 
-    v_ht := v_ligne.prix_unitaire_ht;
-    v_tva := ROUND(v_ht * v_vente.taux_tva / 100);
-    INSERT INTO avoir (numero, vente_id, date_avoir, motif, taux_tva, total_ht, total_tva, total_ttc, cout_total, saisi_par_id)
-    SELECT v_numero, v_vente.id, CURRENT_DATE, 'DEV Retour client : bêche au manche fêlé', v_vente.taux_tva,
-           v_ht, v_tva, v_ht + v_tva, ROUND(v_ligne.cout_unitaire), u.id
-    FROM utilisateur u WHERE u.username = 'checker'
-    RETURNING id INTO v_avoir;
-    INSERT INTO ligne_avoir (avoir_id, ligne_vente_id, quantite, montant_ht, retour_stock)
-    VALUES (v_avoir, v_ligne.id, 1, v_ht, TRUE);
-    UPDATE ligne_vente SET quantite_avoir = quantite_avoir + 1 WHERE id = v_ligne.id;
-    UPDATE vente SET montant_avoirs = montant_avoirs + v_ht + v_tva WHERE id = v_vente.id;
+        v_ht := v_ligne.prix_unitaire_ht;
+        v_tva := ROUND(v_ht * v_vente.taux_tva / 100);
+        INSERT INTO avoir (numero, vente_id, date_avoir, motif, taux_tva, total_ht, total_tva, total_ttc, cout_total, saisi_par_id)
+        SELECT v_numero, v_vente.id, CURRENT_DATE, d.motif, v_vente.taux_tva,
+               v_ht, v_tva, v_ht + v_tva, ROUND(v_ligne.cout_unitaire), u.id
+        FROM utilisateur u WHERE u.username = 'checker'
+        RETURNING id INTO v_avoir;
+        INSERT INTO ligne_avoir (avoir_id, ligne_vente_id, quantite, montant_ht, retour_stock)
+        VALUES (v_avoir, v_ligne.id, 1, v_ht, TRUE);
+        UPDATE ligne_vente SET quantite_avoir = quantite_avoir + 1 WHERE id = v_ligne.id;
+        UPDATE vente SET montant_avoirs = montant_avoirs + v_ht + v_tva WHERE id = v_vente.id;
 
-    UPDATE stock
-    SET cmup = ROUND((quantite * cmup + v_ligne.cout_unitaire) / (quantite + 1), 4),
-        quantite = quantite + 1, date_maj = CURRENT_TIMESTAMP
-    WHERE article_id = v_ligne.article_id
-    RETURNING quantite, cmup INTO v_stock;
-    INSERT INTO mouvement_stock (article_id, type_mouvement_id, quantite, cout_unitaire, quantite_apres,
-                                 cmup_apres, reference, vente_id, avoir_id, utilisateur_id)
-    SELECT v_ligne.article_id, pg_temp.ref('type_mouvement', 'RETOUR_VENTE'), 1, v_ligne.cout_unitaire,
-           v_stock.quantite, v_stock.cmup, v_numero, v_vente.id, v_avoir, u.id
-    FROM utilisateur u WHERE u.username = 'checker';
+        UPDATE stock
+        SET cmup = ROUND((quantite * cmup + v_ligne.cout_unitaire) / (quantite + 1), 4),
+            quantite = quantite + 1, date_maj = CURRENT_TIMESTAMP
+        WHERE article_id = v_ligne.article_id
+        RETURNING quantite, cmup INTO v_stock;
+        INSERT INTO mouvement_stock (article_id, type_mouvement_id, quantite, cout_unitaire, quantite_apres,
+                                     cmup_apres, reference, vente_id, avoir_id, utilisateur_id)
+        SELECT v_ligne.article_id, pg_temp.ref('type_mouvement', 'RETOUR_VENTE'), 1, v_ligne.cout_unitaire,
+               v_stock.quantite, v_stock.cmup, v_numero, v_vente.id, v_avoir, u.id
+        FROM utilisateur u WHERE u.username = 'checker';
+    END LOOP;
 END
 $dev$;
+
+-- Remboursement du trop-percu de DEV-6 par le checker (comme RemboursementService) ; DEV-5 reste a faire
+INSERT INTO remboursement (vente_id, date_remboursement, montant, mode_paiement_id, reference, saisi_par_id)
+SELECT v.id, CURRENT_DATE, v.montant_paye + v.montant_avoirs - v.total_ttc, pg_temp.ref('mode_paiement', 'MVOLA'),
+       'RB-DEV-0001', u.id
+FROM vente v
+JOIN utilisateur u ON u.username = 'checker'
+WHERE v.observations = 'DEV-6 Trop-perçu déjà remboursé'
+  AND v.statut_id = pg_temp.ref('statut_vente', 'VALIDEE')
+  AND v.montant_paye + v.montant_avoirs - v.total_ttc > 0
+  AND NOT EXISTS (SELECT 1 FROM remboursement x WHERE x.vente_id = v.id);
+
+UPDATE vente v SET montant_rembourse = r.total
+FROM (SELECT vente_id, SUM(montant) AS total FROM remboursement WHERE NOT annule GROUP BY vente_id) r
+WHERE r.vente_id = v.id AND v.observations LIKE 'DEV-%';
 
 -- =====================================================================
 -- Module Receptions : 3 commandes recues ou en cours de reception

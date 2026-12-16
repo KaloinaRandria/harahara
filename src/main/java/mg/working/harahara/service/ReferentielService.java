@@ -13,6 +13,7 @@ import mg.working.harahara.repository.ModePaiementRepository;
 import mg.working.harahara.repository.MotifEcartRepository;
 import mg.working.harahara.repository.ReferentielRepository;
 import mg.working.harahara.repository.UniteRepository;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -142,6 +143,11 @@ public class ReferentielService {
     /** Unites actives + l'unite actuelle de l'article si elle a ete desactivee. */
     public List<Unite> unites(Unite actuelle) {
         return pourSaisie(uniteRepository.findByActifTrueOrderByLibelleAsc(), actuelle);
+    }
+
+    /** Tous les modes, desactives compris : filtre de l'historique. */
+    public List<ModePaiement> tousModesPaiement() {
+        return modePaiementRepository.findAll(Sort.by("libelle"));
     }
 
     public List<ModePaiement> modesPaiement() {

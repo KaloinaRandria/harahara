@@ -1,5 +1,6 @@
 package mg.working.harahara.repository;
 
+import mg.working.harahara.dto.Creance;
 import mg.working.harahara.entity.StatutVente;
 import jakarta.persistence.LockModeType;
 import mg.working.harahara.entity.Vente;
@@ -13,6 +14,8 @@ import org.springframework.data.repository.query.Param;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 
 public interface VenteRepository extends JpaRepository<Vente, Long> {
@@ -53,9 +56,9 @@ public interface VenteRepository extends JpaRepository<Vente, Long> {
 
     /** Encours d'un client : reste a payer cumule de ses factures validees. */
     @Query("""
-            select coalesce(sum(v.totalTtc - v.montantAvoirs - v.montantPaye), 0) from Vente v
+            select coalesce(sum(v.totalTtc - v.montantAvoirs - v.montantPaye + v.montantRembourse), 0) from Vente v
             where v.client.id = :clientId and v.statut = :validee
-              and v.totalTtc - v.montantAvoirs - v.montantPaye > 0
+              and v.totalTtc - v.montantAvoirs - v.montantPaye + v.montantRembourse > 0
             """)
     BigDecimal encoursClient(@Param("clientId") Long clientId, @Param("validee") StatutVente validee);
 
@@ -68,11 +71,41 @@ public interface VenteRepository extends JpaRepository<Vente, Long> {
     @Query("""
             select v from Vente v
             where v.statut = :validee
-              and v.totalTtc - v.montantAvoirs - v.montantPaye > 0
+              and v.totalTtc - v.montantAvoirs - v.montantPaye + v.montantRembourse > 0
               and v.dateVente between :du and :au
               and (lower(coalesce(v.numero, '')) like lower(concat('%', :texte, '%'))
                    or lower(v.client.nom) like lower(concat('%', :texte, '%')))
             """)
     Page<Vente> rechercherImpayees(@Param("texte") String texte, @Param("validee") StatutVente validee,
                                    @Param("du") LocalDate du, @Param("au") LocalDate au, Pageable pageable);
+
+    /** Creances a ce jour, un client par ligne, le plus gros montant d'abord (factures sans trop-percu). */
+    @Query("""
+            select new mg.working.harahara.dto.Creance(c, sum(v.totalTtc - v.montantAvoirs - v.montantPaye + v.montantRembourse),
+                                                       count(v), min(v.dateVente))
+            from Vente v join v.client c
+            where v.statut = :validee
+              and v.totalTtc - v.montantAvoirs - v.montantPaye + v.montantRembourse > 0
+            group by c
+            order by sum(v.totalTtc - v.montantAvoirs - v.montantPaye + v.montantRembourse) desc, c.nom
+            """)
+    List<Creance> creances(@Param("validee") StatutVente validee);
+
+    /** Encours de plusieurs clients en une requete : [id du client, reste a payer] ; absent = rien a payer. */
+    @Query("""
+            select v.client.id, sum(v.totalTtc - v.montantAvoirs - v.montantPaye + v.montantRembourse) from Vente v
+            where v.client.id in :clientIds and v.statut = :validee
+              and v.totalTtc - v.montantAvoirs - v.montantPaye + v.montantRembourse > 0
+            group by v.client.id
+            """)
+    List<Object[]> encoursClients(@Param("clientIds") Collection<Long> clientIds, @Param("validee") StatutVente validee);
+
+    /** Factures impayees d'un client, la plus ancienne d'abord. */
+    @Query("""
+            select v from Vente v
+            where v.client.id = :clientId and v.statut = :validee
+              and v.totalTtc - v.montantAvoirs - v.montantPaye + v.montantRembourse > 0
+            order by v.dateVente, v.id
+            """)
+    Page<Vente> impayeesClient(@Param("clientId") Long clientId, @Param("validee") StatutVente validee, Pageable pageable);
 }

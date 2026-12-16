@@ -2,6 +2,7 @@ package mg.working.harahara.service;
 
 import lombok.RequiredArgsConstructor;
 import mg.working.harahara.dto.AvoirForm;
+import mg.working.harahara.dto.FiltrePeriode;
 import mg.working.harahara.entity.Avoir;
 import mg.working.harahara.entity.LigneAvoir;
 import mg.working.harahara.entity.LigneVente;
@@ -12,6 +13,8 @@ import mg.working.harahara.exception.ElementIntrouvableException;
 import mg.working.harahara.exception.RegleMetierException;
 import mg.working.harahara.repository.AvoirRepository;
 import mg.working.harahara.repository.VenteRepository;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -28,7 +31,7 @@ import java.util.stream.Collectors;
  * Avoirs : seule facon de corriger une facture validee (retour client, erreur, geste commercial).
  * La quantite creditee s'exprime dans l'unite de la ligne de facture (pieces ou paquets) ;
  * le retour en stock, au choix, se fait en unites de stock au CMUP fige sur la facture.
- * Reserve aux roles ADMIN / CHECKER (voir le controleur).
+ * Reserve aux roles ADMIN / CHECKER (voir le controleur) ; un CHECKER ne credite pas sa propre vente.
  */
 @Service
 @RequiredArgsConstructor
@@ -46,6 +49,15 @@ public class AvoirService {
         return avoirRepository.findByVenteIdOrderByIdAsc(venteId);
     }
 
+    public Page<Avoir> rechercher(String texte, FiltrePeriode periode, Pageable pageable) {
+        return avoirRepository.rechercher(texte == null ? "" : texte.trim(),
+                periode.debutRequete(), periode.finRequete(), pageable);
+    }
+
+    public List<Avoir> derniersDuClient(Long clientId) {
+        return avoirRepository.findTop10ByVenteClientIdOrderByIdDesc(clientId);
+    }
+
     public Avoir trouver(Long id) {
         return avoirRepository.findAvecDetails(id).orElseThrow(() -> new ElementIntrouvableException("Avoir", id));
     }
@@ -59,6 +71,14 @@ public class AvoirService {
         return form;
     }
 
+    /** Un CHECKER n'emet pas d'avoir sur sa propre vente ; l'ADMIN le peut. */
+    public void verifierAuteur(Vente vente, String username) {
+        Utilisateur utilisateur = utilisateurConnecte.trouver(username);
+        if (utilisateur.getId().equals(vente.getVendeur().getId()) && !utilisateur.aLeRole("ADMIN")) {
+            throw new RegleMetierException("Vous avez fait cette vente : l'avoir doit être émis par une autre personne.");
+        }
+    }
+
     @Transactional
     public Avoir creer(Long venteId, AvoirForm form, String username) {
         venteRepository.findPourMiseAJour(venteId)
@@ -67,6 +87,7 @@ public class AvoirService {
         if (vente.getStatut() != StatutVente.VALIDEE) {
             throw new RegleMetierException("Un avoir ne peut porter que sur une facture validée.");
         }
+        verifierAuteur(vente, username);
         String motif = form.getMotif() == null ? null : form.getMotif().trim();
         if (motif == null || motif.isEmpty()) {
             throw new RegleMetierException("Le motif de l'avoir est obligatoire (il figure sur le document).");

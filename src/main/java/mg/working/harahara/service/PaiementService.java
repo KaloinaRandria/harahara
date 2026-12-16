@@ -28,6 +28,9 @@ import java.util.List;
 @Transactional(readOnly = true)
 public class PaiementService {
 
+    private static final int LONGUEUR_REFERENCE = 100;
+    private static final int LONGUEUR_MOTIF = 255;
+
     private final PaiementRepository paiementRepository;
     private final VenteRepository venteRepository;
     private final UtilisateurConnecteService utilisateurConnecte;
@@ -37,11 +40,15 @@ public class PaiementService {
         return paiementRepository.findByVenteIdOrderByIdAsc(venteId);
     }
 
+    public Paiement trouver(Long paiementId) {
+        return paiementRepository.findById(paiementId)
+                .orElseThrow(() -> new ElementIntrouvableException("Paiement", paiementId));
+    }
+
     /** Facture d'un paiement (pour revenir a la bonne page, meme en cas d'erreur). */
     public Long venteDe(Long paiementId) {
-        return paiementRepository.findById(paiementId)
-                .orElseThrow(() -> new ElementIntrouvableException("Paiement", paiementId))
-                .getVente().getId();
+        return paiementRepository.findVenteId(paiementId)
+                .orElseThrow(() -> new ElementIntrouvableException("Paiement", paiementId));
     }
 
     @Transactional
@@ -76,6 +83,9 @@ public class PaiementService {
             throw new RegleMetierException("Indiquez la référence (n° de transaction, de chèque ou de virement) : "
                     + "elle permet de rapprocher le paiement.");
         }
+        if (ref != null && ref.length() > LONGUEUR_REFERENCE) {
+            throw new RegleMetierException("La référence est limitée à " + LONGUEUR_REFERENCE + " caractères.");
+        }
 
         Paiement paiement = new Paiement();
         paiement.setVente(vente);
@@ -91,14 +101,17 @@ public class PaiementService {
     /** Annulation tracee (erreur de saisie, cheque rejete...). Le paiement reste visible, barre. */
     @Transactional
     public Paiement annuler(Long paiementId, String motif, String username) {
-        Paiement paiement = paiementRepository.findById(paiementId)
-                .orElseThrow(() -> new ElementIntrouvableException("Paiement", paiementId));
-        Vente vente = venteRepository.findPourMiseAJour(paiement.getVente().getId()).orElseThrow();
+        // verrou avant lecture : deux annulations simultanees ne corrigent pas le cumul deux fois
+        Vente vente = venteRepository.findPourMiseAJour(venteDe(paiementId)).orElseThrow();
+        Paiement paiement = paiementRepository.findById(paiementId).orElseThrow();
         if (paiement.isAnnule()) {
             throw new RegleMetierException("Ce paiement est déjà annulé.");
         }
         if (motif == null || motif.isBlank()) {
             throw new RegleMetierException("Indiquez le motif de l'annulation.");
+        }
+        if (motif.trim().length() > LONGUEUR_MOTIF) {
+            throw new RegleMetierException("Le motif est limité à " + LONGUEUR_MOTIF + " caractères.");
         }
         paiement.setAnnule(true);
         paiement.setMotifAnnulation(motif.trim());

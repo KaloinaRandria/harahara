@@ -1,6 +1,7 @@
 package mg.working.harahara.service;
 
 import lombok.RequiredArgsConstructor;
+import mg.working.harahara.dto.Creance;
 import mg.working.harahara.dto.FiltrePeriode;
 import mg.working.harahara.dto.LigneVenteForm;
 import mg.working.harahara.dto.VenteForm;
@@ -72,6 +73,24 @@ public class VenteService {
     /** Reste a payer cumule des factures validees du client. */
     public BigDecimal encoursClient(Long clientId) {
         return venteRepository.encoursClient(clientId);
+    }
+
+    /** Creances de tous les clients a ce jour. */
+    public List<Creance> creances() {
+        return venteRepository.creances(StatutVente.VALIDEE);
+    }
+
+    /** Encours par identifiant de client, en une seule requete ; un client absent ne doit rien. */
+    public Map<Long, BigDecimal> encoursClients(List<Client> clients) {
+        if (clients.isEmpty()) {
+            return Map.of();
+        }
+        return venteRepository.encoursClients(clients.stream().map(Client::getId).toList(), StatutVente.VALIDEE).stream()
+                .collect(Collectors.toMap(l -> (Long) l[0], l -> (BigDecimal) l[1]));
+    }
+
+    public Page<Vente> impayeesClient(Long clientId, Pageable pageable) {
+        return venteRepository.impayeesClient(clientId, StatutVente.VALIDEE, pageable);
     }
 
     public Vente trouverAvecDetails(Long id) {

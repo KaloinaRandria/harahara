@@ -2,11 +2,16 @@ package mg.working.harahara.controller;
 
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import mg.working.harahara.dto.Creance;
 import mg.working.harahara.entity.Client;
 import mg.working.harahara.entity.TypeClient;
 import mg.working.harahara.exception.DoublonException;
 import mg.working.harahara.exception.RegleMetierException;
+import mg.working.harahara.service.AvoirService;
 import mg.working.harahara.service.ClientService;
+import mg.working.harahara.service.EncaissementService;
+import mg.working.harahara.service.VenteService;
+import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Controller;
@@ -20,7 +25,13 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
-/** Fichier clients (acces ADMIN et VENDEUR, voir SecurityConfig) : vues clients/client-liste, client-saisie. */
+import java.math.BigDecimal;
+import java.util.List;
+
+/**
+ * Fichier clients et creances (acces ADMIN et VENDEUR, voir SecurityConfig) : vues clients/client-liste,
+ * client-saisie, client-fiche, creance-liste.
+ */
 @Controller
 @RequestMapping("/clients")
 @RequiredArgsConstructor
@@ -28,7 +39,12 @@ public class ClientController {
 
     private static final int TAILLE_PAGE = 20;
 
+    private static final int IMPAYEES_FICHE = 20;
+
     private final ClientService clientService;
+    private final VenteService venteService;
+    private final AvoirService avoirService;
+    private final EncaissementService encaissementService;
 
     @ModelAttribute("types")
     public TypeClient[] types() {
@@ -43,10 +59,34 @@ public class ClientController {
         // le client comptoir toujours en tete, puis ordre alphabetique
         var pageable = PageRequest.of(Math.max(page, 0), TAILLE_PAGE,
                 Sort.by(Sort.Direction.DESC, "comptoir").and(Sort.by("nom")));
-        model.addAttribute("page", clientService.rechercher(q, FiltreStatut.versBooleen(statut), pageable));
+        Page<Client> clients = clientService.rechercher(q, FiltreStatut.versBooleen(statut), pageable);
+        model.addAttribute("page", clients);
+        model.addAttribute("encours", venteService.encoursClients(clients.getContent()));
         model.addAttribute("q", q);
         model.addAttribute("statut", statut);
         return "clients/client-liste";
+    }
+
+    /** Creances a ce jour : qui doit combien, et depuis quand. */
+    @GetMapping("/creances")
+    public String creances(Model model) {
+        List<Creance> creances = venteService.creances();
+        model.addAttribute("creances", creances);
+        model.addAttribute("total", creances.stream().map(Creance::reste).reduce(BigDecimal.ZERO, BigDecimal::add));
+        return "clients/creance-liste";
+    }
+
+    @GetMapping("/{id}")
+    public String fiche(@PathVariable Long id, Model model) {
+        Client client = clientService.trouver(id);
+        BigDecimal encours = venteService.encoursClient(id);
+        model.addAttribute("client", client);
+        model.addAttribute("encours", encours);
+        model.addAttribute("disponible", client.getPlafondCredit().subtract(encours).max(BigDecimal.ZERO));
+        model.addAttribute("impayees", venteService.impayeesClient(id, PageRequest.of(0, IMPAYEES_FICHE)));
+        model.addAttribute("encaissements", encaissementService.derniersDuClient(id));
+        model.addAttribute("avoirs", avoirService.derniersDuClient(id));
+        return "clients/client-fiche";
     }
 
     @GetMapping("/nouveau")
