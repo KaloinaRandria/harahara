@@ -14,7 +14,7 @@
         <div class="col-sm-6 col-lg-3">
             <div class="card border-0 shadow-sm">
                 <div class="card-body">
-                    <div class="small text-muted">Articles en stock</div>
+                    <div class="small text-muted" th:text="${rupture} ? 'Articles en rupture' : 'Articles en stock'">Articles en stock</div>
                     <div class="fs-4 fw-semibold" th:text="${page.totalElements}">0</div>
                 </div>
             </div>
@@ -40,6 +40,13 @@
                 <button class="btn btn-outline-secondary" type="submit">Rechercher</button>
             </div>
         </div>
+        <div class="col-12 col-md-6 d-flex align-items-center">
+            <div class="form-check mb-0">
+                <input type="checkbox" class="form-check-input" id="rupture" name="rupture" value="true"
+                       th:checked="${rupture}" onchange="this.form.submit()">
+                <label class="form-check-label" for="rupture">En rupture seulement</label>
+            </div>
+        </div>
     </form>
 
     <div class="card border-0 shadow-sm">
@@ -59,7 +66,7 @@
                 </thead>
                 <tbody>
                 <tr th:if="${page.empty}">
-                    <td colspan="8" class="text-center text-muted py-4">Aucun article en stock.</td>
+                    <td colspan="8" class="text-center text-muted py-4" th:text="${rupture} ? 'Aucun article en rupture.' : 'Aucun article en stock.'">Aucun article en stock.</td>
                 </tr>
                 <tr th:each="s : ${page.content}" th:with="a=${s.article}">
                     <td><code th:text="${a.reference}">ART</code></td>

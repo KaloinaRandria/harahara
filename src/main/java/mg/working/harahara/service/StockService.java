@@ -42,8 +42,10 @@ public class StockService {
 
     // ===================== Lecture =====================
 
-    public Page<Stock> rechercher(String texte, Pageable pageable) {
-        return stockRepository.rechercher(texte == null ? "" : texte.trim(), pageable);
+    /** @param rupture seulement les articles actifs dont le stock est a 0 */
+    public Page<Stock> rechercher(String texte, boolean rupture, Pageable pageable) {
+        String q = texte == null ? "" : texte.trim();
+        return rupture ? stockRepository.rechercherRuptures(q, pageable) : stockRepository.rechercher(q, pageable);
     }
 
     public BigDecimal valeurTotale() {

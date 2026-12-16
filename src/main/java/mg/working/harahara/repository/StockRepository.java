@@ -33,6 +33,19 @@ public interface StockRepository extends JpaRepository<Stock, Long> {
             """)
     Page<Stock> rechercher(@Param("texte") String texte, Pageable pageable);
 
+    /** Articles actifs dont le stock est tombe a 0 (un article jamais entre en stock n'y figure pas). */
+    @EntityGraph(type = EntityGraph.EntityGraphType.LOAD, attributePaths = "article")
+    @Query("""
+            select s from Stock s
+            where s.quantite <= 0 and s.article.actif = true
+              and (lower(s.article.reference) like lower(concat('%', :texte, '%'))
+                   or lower(s.article.designation) like lower(concat('%', :texte, '%')))
+            """)
+    Page<Stock> rechercherRuptures(@Param("texte") String texte, Pageable pageable);
+
+    @Query("select count(s) from Stock s where s.quantite <= 0 and s.article.actif = true")
+    long compterRuptures();
+
     @EntityGraph(type = EntityGraph.EntityGraphType.LOAD, attributePaths = "article")
     Optional<Stock> findByArticleId(Long articleId);
 

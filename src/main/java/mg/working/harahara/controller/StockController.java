@@ -28,12 +28,14 @@ public class StockController {
 
     @GetMapping
     public String liste(@RequestParam(defaultValue = "") String q,
+                        @RequestParam(defaultValue = "false") boolean rupture,
                         @RequestParam(defaultValue = "0") int page,
                         Model model) {
         var pageable = PageRequest.of(Math.max(page, 0), TAILLE_PAGE, Sort.by("article.reference"));
-        model.addAttribute("page", stockService.rechercher(q, pageable));
+        model.addAttribute("page", stockService.rechercher(q, rupture, pageable));
         model.addAttribute("valeurTotale", stockService.valeurTotale());
         model.addAttribute("q", q);
+        model.addAttribute("rupture", rupture);
         return "stock/stock-liste";
     }
 
