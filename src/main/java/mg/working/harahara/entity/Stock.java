@@ -19,7 +19,8 @@ import java.math.RoundingMode;
 import java.time.LocalDateTime;
 
 /**
- * Etat du stock d'un article, en unites de stock : quantite disponible et cout moyen
+ * Etat du stock d'un article, en unites de stock : quantite totale (tous entrepots, voir
+ * {@link StockEntrepot} pour la repartition) et cout moyen
  * unitaire pondere (CMUP) en Ariary. Modifie uniquement par StockService.
  */
 @Entity

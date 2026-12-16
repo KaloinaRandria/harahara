@@ -32,6 +32,11 @@ public class MouvementStock {
     @JoinColumn(name = "article_id", updatable = false)
     private Article article;
 
+    /** Entrepot dont le stock a bouge. */
+    @ManyToOne(fetch = FetchType.EAGER, optional = false)
+    @JoinColumn(name = "entrepot_id", updatable = false)
+    private Entrepot entrepot;
+
     @Column(name = "type_mouvement_id", nullable = false, updatable = false)
     private TypeMouvement type;
 
@@ -42,8 +47,12 @@ public class MouvementStock {
     @Column(name = "cout_unitaire", nullable = false, precision = 18, scale = 4, updatable = false)
     private BigDecimal coutUnitaire;
 
+    /** Quantite totale de l'article, tous entrepots confondus. */
     @Column(name = "quantite_apres", nullable = false, precision = 15, scale = 3, updatable = false)
     private BigDecimal quantiteApres;
+
+    @Column(name = "quantite_apres_entrepot", nullable = false, precision = 15, scale = 3, updatable = false)
+    private BigDecimal quantiteApresEntrepot;
 
     @Column(name = "cmup_apres", nullable = false, precision = 18, scale = 4, updatable = false)
     private BigDecimal cmupApres;
@@ -70,6 +79,15 @@ public class MouvementStock {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "ordre_fabrication_id", updatable = false)
     private OrdreFabrication ordreFabrication;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "transfert_id", updatable = false)
+    private Transfert transfert;
+
+    /** Inventaire a l'origine d'un ajustement. */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "inventaire_id", updatable = false)
+    private Inventaire inventaire;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "utilisateur_id", updatable = false)

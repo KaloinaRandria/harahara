@@ -27,7 +27,10 @@ public class SecurityConfig {
                 // Ventes et clients ; l'approbation des ventes hors regles est reservee aux
                 // CHECKER / ADMIN par @PreAuthorize dans VenteController
                 .requestMatchers("/ventes/**", "/clients/**").hasAnyRole("ADMIN", "VENDEUR")
-                // Consultation du stock (lecture seule) : l'acheteur voit l'effet de ses receptions
+                // Inventaires : le CHECKER y accede pour valider ; actions filtrees par @PreAuthorize
+                .requestMatchers("/stock/inventaires/**").hasAnyRole("ADMIN", "ACHETEUR", "GESTIONNAIRE_STOCK", "CHECKER")
+                // Stock, entrepots et transferts : l'acheteur consulte (effet de ses receptions), les
+                // ecritures sont reservees a ADMIN / GESTIONNAIRE_STOCK par @PreAuthorize
                 .requestMatchers("/stock/**").hasAnyRole("ADMIN", "ACHETEUR", "GESTIONNAIRE_STOCK")
                 // Catalogue partage : consulte par les achats et le stock
                 .requestMatchers("/articles/**").hasAnyRole("ADMIN", "ACHETEUR", "GESTIONNAIRE_STOCK")

@@ -44,6 +44,7 @@ public class ReceptionService {
     private final CommandeAchatRepository commandeRepository;
     private final UtilisateurConnecteService utilisateurConnecte;
     private final NumerotationService numerotationService;
+    private final EntrepotService entrepotService;
     private final StockService stockService;
 
     // ===================== Lecture =====================
@@ -82,6 +83,7 @@ public class ReceptionService {
         verifierReceptionnable(commande);
         ReceptionForm form = new ReceptionForm();
         form.setCommandeId(commande.getId());
+        form.setEntrepotId(entrepotService.principal().getId());
         for (LigneCommandeAchat lc : commande.getLignes()) {
             if (lc.getQuantiteRestante().signum() > 0) {
                 LigneReceptionForm l = new LigneReceptionForm();
@@ -100,6 +102,7 @@ public class ReceptionService {
         form.setId(reception.getId());
         form.setVersion(reception.getVersion());
         form.setCommandeId(reception.getCommande().getId());
+        form.setEntrepotId(reception.getEntrepot().getId());
         form.setDateReception(reception.getDateReception());
         form.setObservations(reception.getObservations());
 
@@ -158,6 +161,7 @@ public class ReceptionService {
             throw new RegleMetierException("dateReception", "La réception ne peut pas précéder la commande");
         }
         reception.setDateReception(form.getDateReception());
+        reception.setEntrepot(entrepotService.choisir(form.getEntrepotId(), reception.getEntrepot(), "entrepotId"));
         reception.setObservations(texte(form.getObservations()));
         appliquerLignes(form, commande, reception);
 

@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="fr"
+      xmlns:th="http://www.thymeleaf.org"
+      xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout}">
+<head>
+    <title>Avoirs</title>
+</head>
+<body>
+<h1 layout:fragment="titre-page" class="h5 mb-0">Avoirs</h1>
+
+<main layout:fragment="content">
+    <div th:replace="~{fragments/commun :: alertes}"></div>
+
+    <form th:action="@{/ventes/avoirs}" method="get" class="row g-2 mb-3">
+        <div class="col-8 col-md-10">
+            <div class="input-group">
+                <span class="input-group-text"><i class="bi bi-search"></i></span>
+                <input type="search" name="q" th:value="${q}" class="form-control" placeholder="N° d'avoir, n° de facture ou client">
+            </div>
+        </div>
+        <div class="col-4 col-md-2 d-grid">
+            <button class="btn btn-outline-secondary" type="submit">Rechercher</button>
+        </div>
+        <div class="col-12">
+            <div th:replace="~{fragments/commun :: periode(${filtre})}"></div>
+        </div>
+    </form>
+
+    <div class="card border-0 shadow-sm">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                <tr>
+                    <th>N°</th>
+                    <th>Date</th>
+                    <th>Facture</th>
+                    <th>Client</th>
+                    <th>Motif</th>
+                    <th>Émis par</th>
+                    <th class="text-end" th:text="|Montant${ttc}|">Montant TTC</th>
+                    <th></th>
+                </tr>
+                </thead>
+                <tbody>
+                <tr th:if="${page.empty}">
+                    <td colspan="8" class="text-center text-muted py-4">Aucun avoir trouvé. Un avoir se crée depuis la fiche d'une facture validée.</td>
+                </tr>
+                <tr th:each="a : ${page.content}">
+                    <td><a class="ref text-decoration-none" th:href="@{/ventes/avoirs/{id}(id=${a.id})}" th:text="${a.numero}">AV</a></td>
+                    <td th:text="${#temporals.format(a.dateAvoir, 'dd/MM/yyyy')}">date</td>
+                    <td><a class="ref text-decoration-none" th:href="@{/ventes/{id}(id=${a.vente.id})}" th:text="${a.vente.numero}">FV</a></td>
+                    <td th:text="${a.vente.client.nom}">Client</td>
+                    <td class="small" th:text="${a.motif}">motif</td>
+                    <td class="small" th:text="${a.saisiPar.nomComplet}">Nom</td>
+                    <td class="text-end text-nowrap fw-semibold"
+                        th:text="${#numbers.formatDecimal(a.totalTtc, 1, 'WHITESPACE', 2, 'COMMA')} + ' MGA'">0</td>
+                    <td class="text-end">
+                        <a th:href="@{/ventes/avoirs/{id}/avoir.pdf(id=${a.id})}" target="_blank" data-sans-loader
+                           class="btn btn-sm btn-outline-secondary" title="Avoir PDF"><i class="bi bi-file-earmark-pdf"></i></a>
+                    </td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <nav th:replace="~{fragments/commun :: pagination(${page})}"></nav>
+</main>
+</body>
+</html>

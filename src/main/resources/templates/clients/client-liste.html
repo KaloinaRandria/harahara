@@ -28,18 +28,19 @@
                     <th>Type</th>
                     <th>Contact</th>
                     <th>NIF / STAT</th>
-                    <th class="text-end">Plafond de crédit</th>
+                    <th class="text-end">Plafond (MGA)</th>
+                    <th class="text-end">Encours (MGA)</th>
                     <th>Statut</th>
                     <th class="text-end">Actions</th>
                 </tr>
                 </thead>
                 <tbody>
                 <tr th:if="${page.empty}">
-                    <td colspan="7" class="text-center text-muted py-4">Aucun client trouvé</td>
+                    <td colspan="8" class="text-center text-muted py-4">Aucun client trouvé</td>
                 </tr>
                 <tr th:each="c : ${page.content}" th:classappend="${!c.actif} ? 'text-muted'">
                     <td>
-                        <span class="fw-semibold" th:text="${c.nom}">Nom</span>
+                        <a class="fw-semibold text-decoration-none" th:href="@{/clients/{id}(id=${c.id})}" th:text="${c.nom}">Nom</a>
                         <span th:if="${c.comptoir}" class="badge text-bg-info ms-1" title="Client générique des ventes anonymes">Comptoir</span>
                     </td>
                     <td th:text="${c.type.libelle}">Particulier</td>
@@ -53,8 +54,15 @@
                     </td>
                     <td class="text-end text-nowrap">
                         <span th:if="${c.creditAutorise}"
-                              th:text="${#numbers.formatDecimal(c.plafondCredit, 1, 'WHITESPACE', 2, 'COMMA')} + ' MGA'">0</span>
+                              th:text="${#numbers.formatDecimal(c.plafondCredit, 1, 'WHITESPACE', 2, 'COMMA')}">0</span>
                         <span th:unless="${c.creditAutorise}" class="text-muted small">Comptant</span>
+                    </td>
+                    <td class="text-end text-nowrap" th:with="du=${encours.get(c.id)}">
+                        <span th:if="${du != null}" class="fw-semibold"
+                              th:classappend="${du.compareTo(c.plafondCredit) > 0} ? 'text-danger'"
+                              th:title="${du.compareTo(c.plafondCredit) > 0} ? (${c.creditAutorise} ? 'Plafond de crédit dépassé' : 'Client au comptant avec un reste à payer')"
+                              th:text="${#numbers.formatDecimal(du, 1, 'WHITESPACE', 2, 'COMMA')}">0</span>
+                        <span th:unless="${du != null}" class="text-muted">—</span>
                     </td>
                     <td><span th:replace="~{fragments/commun :: badgeStatut(${c.actif})}"></span></td>
                     <td class="text-end text-nowrap">

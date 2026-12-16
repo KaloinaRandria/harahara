@@ -27,6 +27,10 @@ public class VenteForm {
     @NotNull(message = "Choisissez un client")
     private Long clientId;
 
+    /** D'ou sortent les articles. */
+    @NotNull(message = "Choisissez un entrepôt")
+    private Long entrepotId;
+
     @Size(max = 2000, message = "2000 caractères maximum")
     private String observations;
 

@@ -48,6 +48,16 @@
         </div>
     </div>
 
+    <!-- ===== Repartition : un clic filtre les mouvements de l'entrepot ===== -->
+    <div class="d-flex flex-wrap align-items-center gap-2 mb-3" th:unless="${repartition.empty}">
+        <a th:href="@{/stock/articles/{id}(id=${article.id})}" class="btn btn-sm"
+           th:classappend="${entrepot == null} ? 'btn-primary' : 'btn-outline-secondary'" data-sans-loader>Tous les entrepôts</a>
+        <a th:each="p : ${repartition}" th:href="@{/stock/articles/{id}(id=${article.id},entrepot=${p.entrepot.id})}" class="btn btn-sm"
+           th:classappend="${p.entrepot.id == entrepot} ? 'btn-primary' : 'btn-outline-secondary'" data-sans-loader>
+            <i class="bi bi-building"></i> <span th:text="${p.entrepot.nom}">Entrepôt</span>
+            <strong class="ms-1" th:text="${@nombres.qte(p.quantite)}">20</strong></a>
+    </div>
+
     <div class="card border-0 shadow-sm">
         <div class="table-responsive">
             <table class="table align-middle mb-0">
@@ -56,16 +66,17 @@
                     <th>Date</th>
                     <th>Type</th>
                     <th>Document</th>
+                    <th>Entrepôt</th>
                     <th class="text-end">Quantité</th>
                     <th class="text-end">Coût unitaire</th>
-                    <th class="text-end">Stock après</th>
+                    <th class="text-end" th:text="${entrepot == null} ? 'Stock total après' : 'Stock de l\'entrepôt après'">Stock après</th>
                     <th class="text-end">CMUP après</th>
                     <th>Par</th>
                 </tr>
                 </thead>
                 <tbody>
                 <tr th:if="${page.empty}">
-                    <td colspan="8" class="text-center text-muted py-4">Aucun mouvement pour cet article</td>
+                    <td colspan="9" class="text-center text-muted py-4">Aucun mouvement pour cet article</td>
                 </tr>
                 <tr th:each="m : ${page.content}">
                     <td class="text-nowrap" th:text="${#temporals.format(m.dateMouvement, 'dd/MM/yyyy HH:mm')}">date</td>
@@ -83,12 +94,15 @@
                             <a sec:authorize="hasAnyRole('ADMIN','GESTIONNAIRE_STOCK')" th:href="@{/fabrication/ordres/{id}(id=${m.ordreFabrication.id})}" th:text="${m.reference}">OF</a>
                             <span sec:authorize="!hasAnyRole('ADMIN','GESTIONNAIRE_STOCK')" th:text="${m.reference}">OF</span>
                         </th:block>
-                        <span th:if="${m.vente == null and m.reception == null and m.ordreFabrication == null}" th:text="${m.reference}">ref</span>
+                        <a th:if="${m.transfert != null}" th:href="@{/stock/transferts/{id}(id=${m.transfert.id})}" th:text="${m.reference}">TR</a>
+                        <a th:if="${m.inventaire != null}" th:href="@{/stock/inventaires/{id}(id=${m.inventaire.id})}" th:text="${m.reference}">INV</a>
+                        <span th:if="${m.vente == null and m.reception == null and m.ordreFabrication == null and m.transfert == null and m.inventaire == null}" th:text="${m.reference}">ref</span>
                     </td>
+                    <td class="small" th:text="${m.entrepot.nom}">Entrepôt</td>
                     <td class="text-end fw-semibold text-nowrap" th:classappend="${m.type.entree} ? 'text-success' : 'text-danger'"
                         th:text="(${m.type.entree} ? '+' : '−') + ${@nombres.qte(m.quantite)}">+10</td>
                     <td class="text-end" th:text="${#numbers.formatDecimal(m.coutUnitaire, 1, 'WHITESPACE', 2, 'COMMA')}">0</td>
-                    <td class="text-end" th:text="${@nombres.qte(m.quantiteApres)}">0</td>
+                    <td class="text-end" th:text="${@nombres.qte(entrepot == null ? m.quantiteApres : m.quantiteApresEntrepot)}">0</td>
                     <td class="text-end text-muted" th:text="${#numbers.formatDecimal(m.cmupApres, 1, 'WHITESPACE', 2, 'COMMA')}">0</td>
                     <td class="small" th:text="${m.utilisateur.nomComplet}">Nom</td>
                 </tr>

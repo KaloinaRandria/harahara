@@ -1,9 +1,10 @@
 /*
- * Saisie d'un ordre de fabrication (of-saisie). window.RECETTES : matieres par produit.
+ * Saisie d'un ordre de fabrication (of-saisie). window.RECETTES : matieres par produit ;
+ * window.STOCKS[entrepot][article] : quantites disponibles.
  *  - choix du produit : une ligne par matiere de sa nomenclature
  *  - quantite prevue : besoins recalcules ; la quantite a remettre suit tant qu'elle n'a pas
  *    ete ajustee a la main
- *  - alerte si le stock est insuffisant (le refus, lui, se fait a la validation)
+ *  - alerte si le stock de l'entrepot choisi est insuffisant (le refus, lui, se fait a la validation)
  */
 (function () {
     const form = document.getElementById('form-ordre');
@@ -12,18 +13,19 @@
     const recettes = window.RECETTES || {};
     const produit = form.querySelector('#articleId');
     const quantite = form.querySelector('#quantitePrevue');
+    const entrepot = form.querySelector('#entrepotId');
     const corps = form.querySelector('#table-matieres tbody');
     const modele = document.getElementById('modele-matiere');
     const format = new Intl.NumberFormat('fr-FR', {maximumFractionDigits: 3});
     const nombre = (v) => { const n = parseFloat(v); return isNaN(n) ? 0 : n; };
     const arrondi = (n) => Math.round((n + Number.EPSILON) * 1000) / 1000;
+    const stock = (m) => nombre(((window.STOCKS || {})[entrepot.value] || {})[m && m.articleId]);
     const recette = () => recettes[produit.value] || [];
     const besoin = (m) => arrondi(nombre(m.parUnite) * nombre(quantite.value));
 
     function remplir(tr, m) {
         tr.querySelector('.nom').textContent = `${m.reference} ${m.designation}`;
         tr.querySelector('.par-unite').textContent = format.format(m.parUnite);
-        tr.querySelector('.stock').textContent = format.format(m.stock);
         tr.querySelector('.unite').textContent = m.unite;
         tr.matiere = m;
     }
@@ -51,9 +53,10 @@
             if (!tr.matiere) return;
             const b = besoin(tr.matiere);
             const champ = tr.querySelector('.champ-remise');
+            tr.querySelector('.stock').textContent = format.format(stock(tr.matiere));
             tr.querySelector('.besoin').textContent = format.format(b);
             if (!tr.dataset.ajustee) champ.value = b > 0 ? b : '';
-            const manque = nombre(champ.value) > nombre(tr.matiere.stock);
+            const manque = nombre(champ.value) > stock(tr.matiere);
             tr.querySelector('.alerte-stock').textContent = manque ? 'Stock insuffisant' : '';
         });
     }
@@ -63,11 +66,12 @@
         // champ vide : on revient au calcul automatique au prochain changement de quantite
         const tr = e.target.closest('tr');
         if (e.target.value === '') delete tr.dataset.ajustee; else tr.dataset.ajustee = 'true';
-        const manque = nombre(e.target.value) > nombre(tr.matiere && tr.matiere.stock);
+        const manque = nombre(e.target.value) > stock(tr.matiere);
         tr.querySelector('.alerte-stock').textContent = manque ? 'Stock insuffisant' : '';
     });
     produit.addEventListener('change', construire);
     quantite.addEventListener('input', recalculer);
+    entrepot.addEventListener('change', recalculer);
 
     // Lignes envoyees par le serveur (modification, erreur) : gardees avec leurs quantites saisies
     const existantes = [...corps.querySelectorAll('tr.ligne')];

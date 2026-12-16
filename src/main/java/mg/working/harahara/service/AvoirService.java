@@ -2,6 +2,7 @@ package mg.working.harahara.service;
 
 import lombok.RequiredArgsConstructor;
 import mg.working.harahara.dto.AvoirForm;
+import mg.working.harahara.dto.FiltrePeriode;
 import mg.working.harahara.entity.Avoir;
 import mg.working.harahara.entity.LigneAvoir;
 import mg.working.harahara.entity.LigneVente;
@@ -12,6 +13,8 @@ import mg.working.harahara.exception.ElementIntrouvableException;
 import mg.working.harahara.exception.RegleMetierException;
 import mg.working.harahara.repository.AvoirRepository;
 import mg.working.harahara.repository.VenteRepository;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -28,7 +31,7 @@ import java.util.stream.Collectors;
  * Avoirs : seule facon de corriger une facture validee (retour client, erreur, geste commercial).
  * La quantite creditee s'exprime dans l'unite de la ligne de facture (pieces ou paquets) ;
  * le retour en stock, au choix, se fait en unites de stock au CMUP fige sur la facture.
- * Reserve aux roles ADMIN / CHECKER (voir le controleur).
+ * Reserve aux roles ADMIN / CHECKER (voir le controleur) ; un CHECKER ne credite pas sa propre vente.
  */
 @Service
 @RequiredArgsConstructor
@@ -39,11 +42,21 @@ public class AvoirService {
     private final VenteRepository venteRepository;
     private final UtilisateurConnecteService utilisateurConnecte;
     private final VenteService venteService;
+    private final EntrepotService entrepotService;
     private final StockService stockService;
     private final NumerotationService numerotationService;
 
     public List<Avoir> lister(Long venteId) {
         return avoirRepository.findByVenteIdOrderByIdAsc(venteId);
+    }
+
+    public Page<Avoir> rechercher(String texte, FiltrePeriode periode, Pageable pageable) {
+        return avoirRepository.rechercher(texte == null ? "" : texte.trim(),
+                periode.debutRequete(), periode.finRequete(), pageable);
+    }
+
+    public List<Avoir> derniersDuClient(Long clientId) {
+        return avoirRepository.findTop10ByVenteClientIdOrderByIdDesc(clientId);
     }
 
     public Avoir trouver(Long id) {
@@ -53,10 +66,19 @@ public class AvoirService {
     /** Formulaire pre-rempli : une ligne par ligne de facture encore creditable, quantite 0, retour en stock coche. */
     public AvoirForm preparer(Vente vente) {
         AvoirForm form = new AvoirForm();
+        form.setEntrepotId((vente.getEntrepot().isActif() ? vente.getEntrepot() : entrepotService.principal()).getId());
         vente.getLignes().stream()
                 .filter(l -> l.getQuantiteCreditable().signum() > 0)
                 .forEach(l -> form.getLignes().add(new AvoirForm.Ligne(l.getId())));
         return form;
+    }
+
+    /** Un CHECKER n'emet pas d'avoir sur sa propre vente ; l'ADMIN le peut. */
+    public void verifierAuteur(Vente vente, String username) {
+        Utilisateur utilisateur = utilisateurConnecte.trouver(username);
+        if (utilisateur.getId().equals(vente.getVendeur().getId()) && !utilisateur.aLeRole("ADMIN")) {
+            throw new RegleMetierException("Vous avez fait cette vente : l'avoir doit être émis par une autre personne.");
+        }
     }
 
     @Transactional
@@ -67,6 +89,7 @@ public class AvoirService {
         if (vente.getStatut() != StatutVente.VALIDEE) {
             throw new RegleMetierException("Un avoir ne peut porter que sur une facture validée.");
         }
+        verifierAuteur(vente, username);
         String motif = form.getMotif() == null ? null : form.getMotif().trim();
         if (motif == null || motif.isEmpty()) {
             throw new RegleMetierException("Le motif de l'avoir est obligatoire (il figure sur le document).");
@@ -78,6 +101,8 @@ public class AvoirService {
 
         Avoir avoir = new Avoir();
         avoir.setVente(vente);
+        avoir.setEntrepot(form.getEntrepotId() == null ? vente.getEntrepot()
+                : entrepotService.choisir(form.getEntrepotId(), vente.getEntrepot(), "entrepotId"));
         avoir.setMotif(motif.length() > 255 ? motif.substring(0, 255) : motif);
         avoir.setTauxTva(vente.getTauxTva());
         avoir.setSaisiPar(utilisateur);

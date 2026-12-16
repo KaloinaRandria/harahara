@@ -112,6 +112,24 @@
     </div>
 </div>
 
+<!--
+    Choix d'un entrepot, dans un formulaire th:object. champ : nom du champ du formulaire ;
+    utilise ${entrepots} du modele (EntrepotService.pourSaisie : le principal en premier).
+-->
+<div th:fragment="champEntrepot(champ, libelle)" th:remove="tag">
+    <label th:for="${champ}" class="form-label"><span th:text="${libelle}" th:remove="tag">Entrepôt</span> <span class="text-danger">*</span></label>
+    <select th:field="*{__${champ}__}" class="form-select" th:classappend="${#fields.hasErrors('__${champ}__')} ? 'is-invalid'">
+        <option th:each="e : ${entrepots}" th:value="${e.id}" th:text="${e.nom} + (${e.actif} ? '' : ' — désactivé')">Entrepôt</option>
+    </select>
+    <div class="invalid-feedback" th:errors="*{__${champ}__}">Erreur</div>
+</div>
+
+<!-- Filtre par entrepot d'une liste (parametre GET « entrepot »). Utilise ${entrepots} et ${entrepot} du modele. -->
+<select th:fragment="filtreEntrepot" name="entrepot" class="form-select" onchange="this.form.submit()" aria-label="Entrepôt">
+    <option value="">Tous les entrepôts</option>
+    <option th:each="e : ${entrepots}" th:value="${e.id}" th:text="${e.nom}" th:selected="${e.id == entrepot}">Entrepôt</option>
+</select>
+
 <!-- Badge Actif / Inactif -->
 <span th:fragment="badgeStatut(actif)">
     <span th:if="${actif}" class="badge text-bg-success">Actif</span>

@@ -8,6 +8,7 @@ import mg.working.harahara.entity.LigneCommandeAchat;
 import mg.working.harahara.entity.Reception;
 import mg.working.harahara.entity.StatutReception;
 import mg.working.harahara.exception.RegleMetierException;
+import mg.working.harahara.service.EntrepotService;
 import mg.working.harahara.service.ReceptionService;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -43,6 +44,7 @@ public class ReceptionController {
     private static final String CONTROLE = "hasAnyRole('ADMIN','CHECKER')";
 
     private final ReceptionService receptionService;
+    private final EntrepotService entrepotService;
 
     // ===================== Liste et fiche =====================
 
@@ -175,6 +177,7 @@ public class ReceptionController {
         model.addAttribute("form", form);
         model.addAttribute("reception", existante);
         model.addAttribute("commande", commande);
+        model.addAttribute("entrepots", entrepotService.pourSaisie(existante == null ? null : existante.getEntrepot()));
         model.addAttribute("lignesCommande", commande.getLignes().stream()
                 .collect(Collectors.toMap(LigneCommandeAchat::getId, Function.identity())));
         return "receptions/br-saisie";

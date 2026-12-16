@@ -59,7 +59,7 @@
                            th:classappend="${#fields.hasErrors('dateOrdre')} ? 'is-invalid'">
                     <div class="invalid-feedback" th:errors="*{dateOrdre}">Erreur</div>
                 </div>
-                <div class="col-md-5">
+                <div class="col-md-4">
                     <label for="ouvrierId" class="form-label">Ouvrier <span class="text-danger">*</span></label>
                     <select th:field="*{ouvrierId}" class="form-select" th:classappend="${#fields.hasErrors('ouvrierId')} ? 'is-invalid'">
                         <option value="">— Choisir —</option>
@@ -67,7 +67,10 @@
                     </select>
                     <div class="invalid-feedback" th:errors="*{ouvrierId}">Erreur</div>
                 </div>
-                <div class="col-md-7">
+                <div class="col-md-4">
+                    <div th:replace="~{fragments/commun :: champEntrepot('entrepotId', 'Matières prises dans')}"></div>
+                </div>
+                <div class="col-md-4">
                     <label for="observations" class="form-label">Observations</label>
                     <input type="text" th:field="*{observations}" class="form-control" maxlength="2000"
                            th:classappend="${#fields.hasErrors('observations')} ? 'is-invalid'">
@@ -148,6 +151,7 @@
 
 <script th:inline="javascript">
     window.RECETTES = /*[[${recettes}]]*/ {};
+    window.STOCKS = /*[[${stocks}]]*/ {};
 </script>
 <script th:src="@{/js/of-saisie.js}"></script>
 </main>

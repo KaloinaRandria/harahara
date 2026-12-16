@@ -46,6 +46,11 @@ public class Vente {
     @JoinColumn(name = "client_id")
     private Client client;
 
+    /** D'ou sortent les articles : un seul entrepot par vente. */
+    @ManyToOne(fetch = FetchType.EAGER, optional = false)
+    @JoinColumn(name = "entrepot_id")
+    private Entrepot entrepot;
+
     @Column(name = "date_vente", nullable = false)
     private LocalDate dateVente = LocalDate.now();
 
@@ -81,6 +86,10 @@ public class Vente {
     /** Cumul des paiements non annules (mis a jour avec chaque paiement, facture verrouillee). */
     @Column(name = "montant_paye", nullable = false, precision = 18, scale = 2)
     private BigDecimal montantPaye = BigDecimal.ZERO;
+
+    /** Cumul des remboursements non annules (trop-percu rendu au client, facture verrouillee). */
+    @Column(name = "montant_rembourse", nullable = false, precision = 18, scale = 2)
+    private BigDecimal montantRembourse = BigDecimal.ZERO;
 
     /** Cumul TTC des avoirs emis sur la facture. */
     @Column(name = "montant_avoirs", nullable = false, precision = 18, scale = 2)
@@ -167,24 +176,34 @@ public class Vente {
         return totalTtc.subtract(montantAvoirs).max(BigDecimal.ZERO);
     }
 
+    /** Argent reellement garde : paiements moins remboursements. */
+    public BigDecimal getEncaisseNet() {
+        return montantPaye.subtract(montantRembourse);
+    }
+
     public BigDecimal getResteAPayer() {
-        return getNetAPayer().subtract(montantPaye).max(BigDecimal.ZERO);
+        return getNetAPayer().subtract(getEncaisseNet()).max(BigDecimal.ZERO);
+    }
+
+    /** Client au comptant (plafond de credit a 0) qui n'a pas tout paye : simple alerte, rien n'est bloque. */
+    public boolean isComptantImpaye() {
+        return statut == StatutVente.VALIDEE && !client.isCreditAutorise() && getResteAPayer().signum() > 0;
     }
 
     /** Trop-percu a rembourser au client (paye plus que le net, apres un avoir). */
     public BigDecimal getTropPercu() {
-        return montantPaye.subtract(getNetAPayer()).max(BigDecimal.ZERO);
+        return getEncaisseNet().subtract(getNetAPayer()).max(BigDecimal.ZERO);
     }
 
     /** Etat d'encaissement, calcule (n'a de sens que pour une facture validee). */
     public StatutPaiement getStatutPaiement() {
-        if (getNetAPayer().signum() == 0 && montantAvoirs.signum() > 0) {
-            return StatutPaiement.SOLDEE_PAR_AVOIR;
-        }
+        // le reste du est teste d'abord : un paiement annule apres remboursement le rend positif,
+        // meme si la facture est entierement creditee
         if (getResteAPayer().signum() == 0) {
-            return StatutPaiement.PAYEE;
+            return getNetAPayer().signum() == 0 && montantAvoirs.signum() > 0
+                    ? StatutPaiement.SOLDEE_PAR_AVOIR : StatutPaiement.PAYEE;
         }
-        return montantPaye.signum() > 0 ? StatutPaiement.PARTIELLE : StatutPaiement.NON_PAYEE;
+        return getEncaisseNet().signum() > 0 ? StatutPaiement.PARTIELLE : StatutPaiement.NON_PAYEE;
     }
 
     /** Facture validee dont il reste au moins une quantite a crediter. */

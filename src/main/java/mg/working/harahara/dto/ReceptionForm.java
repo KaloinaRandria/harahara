@@ -27,6 +27,10 @@ public class ReceptionForm {
     @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
     private LocalDate dateReception = LocalDate.now();
 
+    /** Ou la marchandise est rangee. */
+    @NotNull(message = "Choisissez un entrepôt")
+    private Long entrepotId;
+
     @Size(max = 2000, message = "2000 caractères maximum")
     private String observations;
 

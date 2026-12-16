@@ -76,10 +76,12 @@
                         th:text="${#numbers.formatDecimal(v.totalTtc, 1, 'WHITESPACE', 2, 'COMMA')} + ' MGA'">0</td>
                     <td class="text-end text-nowrap">
                         <th:block th:if="${v.statut.name() == 'VALIDEE'}">
-                            <span th:if="${v.resteAPayer.signum() > 0}" class="fw-semibold text-danger"
-                                  th:text="${#numbers.formatDecimal(v.resteAPayer, 1, 'WHITESPACE', 2, 'COMMA')}">0</span>
-                            <span class="badge ms-1" th:classappend="'text-bg-' + ${v.statutPaiement.couleur}"
+                            <div th:if="${v.resteAPayer.signum() > 0}" class="fw-semibold text-danger"
+                                 th:text="${#numbers.formatDecimal(v.resteAPayer, 1, 'WHITESPACE', 2, 'COMMA')}">0</div>
+                            <span class="badge" th:classappend="'text-bg-' + ${v.statutPaiement.couleur}"
                                   th:text="${v.statutPaiement.libelle}">Payée</span>
+                            <span th:if="${v.comptantImpaye}" class="badge text-bg-warning ms-1"
+                                  title="Client au comptant : aurait dû payer à la vente">Comptant</span>
                         </th:block>
                         <span th:unless="${v.statut.name() == 'VALIDEE'}" class="text-muted">—</span>
                     </td>

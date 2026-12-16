@@ -14,6 +14,7 @@ import mg.working.harahara.entity.OrdreFabrication;
 import mg.working.harahara.entity.Ouvrier;
 import mg.working.harahara.entity.StatutFabrication;
 import mg.working.harahara.exception.RegleMetierException;
+import mg.working.harahara.service.EntrepotService;
 import mg.working.harahara.service.NomenclatureService;
 import mg.working.harahara.service.OrdreFabricationService;
 import mg.working.harahara.service.OuvrierService;
@@ -60,6 +61,7 @@ public class OrdreFabricationController {
     private final OuvrierService ouvrierService;
     private final ReferentielService referentielService;
     private final StockService stockService;
+    private final EntrepotService entrepotService;
 
     // ===================== Liste et fiche =====================
 
@@ -88,8 +90,9 @@ public class OrdreFabricationController {
     public String fiche(@PathVariable Long id, Model model) {
         OrdreFabrication ordre = ordreService.trouverAvecDetails(id);
         model.addAttribute("ordre", ordre);
-        model.addAttribute("disponibles", stockService.disponibles(
-                ordre.getLignes().stream().map(l -> l.getArticle().getId()).toList()));
+        model.addAttribute("disponibles", stockService.disponiblesParEntrepot(
+                        ordre.getLignes().stream().map(l -> l.getArticle().getId()).toList())
+                .getOrDefault(ordre.getEntrepot().getId(), Map.of()));
         return "fabrication/of-fiche";
     }
 
@@ -98,7 +101,9 @@ public class OrdreFabricationController {
     @GetMapping("/nouveau")
     @PreAuthorize(SAISIE)
     public String nouveau(Model model) {
-        return afficherFormulaire(new OrdreFabricationForm(), null, model);
+        OrdreFabricationForm form = new OrdreFabricationForm();
+        form.setEntrepotId(entrepotService.principal().getId());
+        return afficherFormulaire(form, null, model);
     }
 
     @GetMapping("/{id}/modifier")
@@ -234,37 +239,40 @@ public class OrdreFabricationController {
         List<Ouvrier> ouvriers = new ArrayList<>(ouvrierService.listerActifs());
         Map<Long, List<Map<String, Object>>> recettes = new LinkedHashMap<>();
         List<Article> produits;
+        Map<Long, Map<Long, BigDecimal>> stocks;
         if (existant != null) {
             if (!existant.getOuvrier().isActif()) {
                 ouvriers.add(existant.getOuvrier());
             }
             produits = List.of(existant.getArticle());
-            Map<Long, BigDecimal> stocks = stockService.disponibles(
+            stocks = stockService.disponiblesParEntrepot(
                     existant.getLignes().stream().map(l -> l.getArticle().getId()).toList());
             recettes.put(existant.getArticle().getId(), existant.getLignes().stream()
-                    .map(l -> matiere(l.getArticle(), l.getQuantiteParUnite(), stocks)).toList());
+                    .map(l -> matiere(l.getArticle(), l.getQuantiteParUnite())).toList());
         } else {
             List<Nomenclature> nomenclatures = nomenclatureService.lister().stream()
                     .filter(n -> n.getArticle().isActif()).toList();
             produits = nomenclatures.stream().map(Nomenclature::getArticle).toList();
-            Map<Long, BigDecimal> stocks = stockService.disponibles(nomenclatures.stream()
+            stocks = stockService.disponiblesParEntrepot(nomenclatures.stream()
                     .flatMap(n -> n.getLignes().stream()).map(l -> l.getArticle().getId()).distinct().toList());
             nomenclatures.forEach(n -> recettes.put(n.getArticle().getId(), n.getLignes().stream()
-                    .map(l -> matiere(l.getArticle(), l.getQuantite(), stocks)).toList()));
+                    .map(l -> matiere(l.getArticle(), l.getQuantite())).toList()));
         }
         model.addAttribute("form", form);
         model.addAttribute("ordre", existant);
         model.addAttribute("ouvriers", ouvriers);
         model.addAttribute("produits", produits);
         model.addAttribute("recettes", recettes);
+        model.addAttribute("stocks", stocks);
+        model.addAttribute("entrepots", entrepotService.pourSaisie(existant == null ? null : existant.getEntrepot()));
         return "fabrication/of-saisie";
     }
 
-    /** Matiere d'une recette pour of-saisie.js (besoins et alertes de stock calcules dans la page). */
-    private static Map<String, Object> matiere(Article article, BigDecimal parUnite, Map<Long, BigDecimal> stocks) {
+    /** Matiere d'une recette pour of-saisie.js (besoins et alertes de stock calcules dans la page, selon l'entrepot). */
+    private static Map<String, Object> matiere(Article article, BigDecimal parUnite) {
         return Map.of("articleId", article.getId(), "reference", article.getReference(),
                 "designation", article.getDesignation(), "unite", article.getUnite().getLibelle(),
-                "parUnite", parUnite, "stock", stocks.get(article.getId()));
+                "parUnite", parUnite);
     }
 
     private String afficherCloture(ClotureFabricationForm form, OrdreFabrication ordre, Model model) {
@@ -275,6 +283,7 @@ public class OrdreFabricationController {
         model.addAttribute("form", form);
         model.addAttribute("ordre", ordre);
         model.addAttribute("motifs", motifs);
+        model.addAttribute("entrepots", entrepotService.pourSaisie(ordre.getEntrepotProduit()));
         model.addAttribute("lignesOrdre", ordre.getLignes().stream()
                 .collect(Collectors.toMap(LigneOrdreFabrication::getId, Function.identity())));
         return "fabrication/of-cloture";
