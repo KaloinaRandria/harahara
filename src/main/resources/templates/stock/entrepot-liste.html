@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="fr"
+      xmlns:th="http://www.thymeleaf.org"
+      xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout}">
+<head>
+    <title>Entrepôts</title>
+</head>
+<body>
+<h1 layout:fragment="titre-page" class="h5 mb-0">Entrepôts</h1>
+
+<main layout:fragment="content" th:with="gestion=${#authorization.expression('hasAnyRole(''ADMIN'',''GESTIONNAIRE_STOCK'')')}">
+    <div th:replace="~{fragments/commun :: alertes}"></div>
+
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <p class="text-muted mb-0"><span th:text="${page.totalElements}">0</span> entrepôt(s)</p>
+        <div class="d-flex flex-wrap gap-2" th:if="${gestion}">
+            <a th:href="@{/stock/transferts/nouveau}" class="btn btn-outline-secondary"><i class="bi bi-arrow-left-right"></i> Transférer du stock</a>
+            <a th:href="@{/stock/entrepots/nouveau}" class="btn btn-primary"><i class="bi bi-plus-lg"></i> Nouvel entrepôt</a>
+        </div>
+    </div>
+
+    <form th:replace="~{fragments/commun :: filtres('/stock/entrepots', 'Nom ou adresse')}"></form>
+
+    <div class="card border-0 shadow-sm">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                <tr>
+                    <th>Nom</th>
+                    <th>Adresse</th>
+                    <th class="text-end">Articles en stock</th>
+                    <th class="text-end">Valeur (CMUP)</th>
+                    <th>Statut</th>
+                    <th class="text-end">Actions</th>
+                </tr>
+                </thead>
+                <tbody>
+                <tr th:if="${page.empty}">
+                    <td colspan="6" class="text-center text-muted py-4">Aucun entrepôt trouvé</td>
+                </tr>
+                <tr th:each="e : ${page.content}" th:with="contenu=${syntheses[e.id]}" th:classappend="${!e.actif} ? 'text-muted'">
+                    <td class="fw-semibold">
+                        <span th:text="${e.nom}">Nom</span>
+                        <span th:if="${e.principal}" class="badge text-bg-primary ms-1" title="Proposé par défaut dans les saisies">Principal</span>
+                    </td>
+                    <td th:text="${e.adresse}">Adresse</td>
+                    <td class="text-end" th:text="${contenu == null ? 0 : contenu.articles()}">0</td>
+                    <td class="text-end text-nowrap" th:text="${contenu == null} ? '0,00 MGA' : ${#numbers.formatDecimal(contenu.valeur(), 1, 'WHITESPACE', 2, 'COMMA')} + ' MGA'">0</td>
+                    <td><span th:replace="~{fragments/commun :: badgeStatut(${e.actif})}"></span></td>
+                    <td class="text-end text-nowrap">
+                        <a th:href="@{/stock(entrepot=${e.id})}" class="btn btn-sm btn-outline-secondary" title="Voir le stock"><i class="bi bi-box-seam"></i></a>
+                        <th:block th:if="${gestion}">
+                            <form th:if="${e.actif and !e.principal}" th:action="@{/stock/entrepots/{id}/principal(id=${e.id})}" method="post" class="d-inline"
+                                  data-confirmation-titre="Changer d'entrepôt principal"
+                                  th:attr="data-confirmation=|« ${e.nom} » sera proposé par défaut dans les réceptions, ventes et fabrications. Le stock ne bouge pas.|"
+                                  data-confirmation-bouton="Définir comme principal">
+                                <button type="submit" class="btn btn-sm btn-outline-secondary" title="Définir comme principal"><i class="bi bi-star"></i></button>
+                            </form>
+                            <a th:href="@{/stock/entrepots/{id}/modifier(id=${e.id})}" class="btn btn-sm btn-outline-primary" title="Modifier"><i class="bi bi-pencil"></i></a>
+                            <th:block th:unless="${e.principal}">
+                                <form th:replace="~{fragments/commun :: boutonStatut('/stock/entrepots/' + ${e.id} + '/statut', ${e.actif})}"></form>
+                            </th:block>
+                        </th:block>
+                    </td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <nav th:replace="~{fragments/commun :: pagination(${page})}"></nav>
+</main>
+</body>
+</html>

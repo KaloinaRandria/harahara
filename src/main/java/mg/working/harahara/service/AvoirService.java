@@ -42,6 +42,7 @@ public class AvoirService {
     private final VenteRepository venteRepository;
     private final UtilisateurConnecteService utilisateurConnecte;
     private final VenteService venteService;
+    private final EntrepotService entrepotService;
     private final StockService stockService;
     private final NumerotationService numerotationService;
 
@@ -65,6 +66,7 @@ public class AvoirService {
     /** Formulaire pre-rempli : une ligne par ligne de facture encore creditable, quantite 0, retour en stock coche. */
     public AvoirForm preparer(Vente vente) {
         AvoirForm form = new AvoirForm();
+        form.setEntrepotId((vente.getEntrepot().isActif() ? vente.getEntrepot() : entrepotService.principal()).getId());
         vente.getLignes().stream()
                 .filter(l -> l.getQuantiteCreditable().signum() > 0)
                 .forEach(l -> form.getLignes().add(new AvoirForm.Ligne(l.getId())));
@@ -99,6 +101,8 @@ public class AvoirService {
 
         Avoir avoir = new Avoir();
         avoir.setVente(vente);
+        avoir.setEntrepot(form.getEntrepotId() == null ? vente.getEntrepot()
+                : entrepotService.choisir(form.getEntrepotId(), vente.getEntrepot(), "entrepotId"));
         avoir.setMotif(motif.length() > 255 ? motif.substring(0, 255) : motif);
         avoir.setTauxTva(vente.getTauxTva());
         avoir.setSaisiPar(utilisateur);

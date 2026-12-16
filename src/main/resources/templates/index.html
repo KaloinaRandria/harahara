@@ -10,102 +10,421 @@
 <body>
 <h1 layout:fragment="titre-page" class="h5 mb-0">Accueil</h1>
 
-<main layout:fragment="content">
+<main layout:fragment="content"
+      th:with="t=${tableau}, at=${tableau.aTraiter()}, v=${tableau.ventes()}, f=${tableau.atelier()}">
     <div th:replace="~{fragments/commun :: alertes}"></div>
 
+    <!-- ===== En-tete et raccourcis ===== -->
     <div class="d-flex flex-wrap justify-content-between align-items-end gap-3 en-tete-page">
         <div>
             <h2 class="h3 mb-0">Bonjour <span th:text="${nomUtilisateur}">Utilisateur</span></h2>
             <div class="sous-titre" th:text="${dateDuJour}">Lundi 14 décembre 2026</div>
         </div>
+        <div class="d-flex flex-wrap gap-2">
+            <a sec:authorize="hasAnyRole('ADMIN','VENDEUR')" th:href="@{/ventes/nouvelle}" class="btn btn-primary">
+                <i class="bi bi-plus-lg"></i> Nouvelle vente</a>
+            <a sec:authorize="hasAnyRole('ADMIN','ACHETEUR')" th:href="@{/achats/commandes/nouvelle}" class="btn btn-outline-secondary">
+                <i class="bi bi-cart3"></i> Nouveau bon de commande</a>
+            <a sec:authorize="hasRole('ADMIN') or (hasRole('GESTIONNAIRE_STOCK') and hasRole('MAKER'))"
+               th:href="@{/fabrication/ordres/nouveau}" class="btn btn-outline-secondary">
+                <i class="bi bi-hammer"></i> Nouvel ordre de fabrication</a>
+        </div>
     </div>
 
-    <div class="row g-3">
-        <div class="col-lg-6">
-            <div class="card border-0 shadow-sm h-100">
-                <div class="card-body p-4">
-                    <h3 class="h6 mb-3"><i class="bi bi-person-badge text-primary"></i> Vos rôles</h3>
-                    <ul class="list-unstyled mb-0" th:if="${utilisateur != null}">
-                        <li class="mb-2" th:each="r : ${utilisateur.roles}">
-                            <span class="fw-semibold" th:text="${r.libelle}">Administrateur</span>
-                            <div class="small text-muted" th:text="${r.description}">Description</div>
-                        </li>
-                    </ul>
-                </div>
-            </div>
+    <!-- ===== A traiter, a ce jour (selon le role) ===== -->
+    <h2 class="h6 mb-2">À traiter</h2>
+    <div class="row row-cols-2 row-cols-md-3 row-cols-xl-6 g-3 mb-4">
+        <div class="col" th:if="${ouvreAchats or v != null}">
+            <th:block th:replace="~{fragments/accueil :: tuile((${ouvreAchats} ? @{/achats/receptions(statut='A_VALIDER')} : null),
+                'bi-box-arrow-in-down', 'Réceptions à valider', ${at.receptions()}, 'avant l’entrée en stock', 'icone-orange')}"></th:block>
         </div>
-        <div class="col-lg-6" sec:authorize="hasAnyRole('ADMIN','ACHETEUR','GESTIONNAIRE_STOCK')">
-            <div class="card border-0 shadow-sm h-100">
-                <div class="card-body p-4">
-                    <h3 class="h6 mb-3"><i class="bi bi-cart3 text-primary"></i> Achats et catalogue</h3>
-                    <div class="d-flex flex-wrap gap-2">
-                        <a sec:authorize="hasAnyRole('ADMIN','ACHETEUR')" th:href="@{/achats/commandes/nouvelle}"
-                           class="btn btn-primary"><i class="bi bi-plus-lg"></i> Nouveau bon de commande</a>
-                        <a sec:authorize="hasAnyRole('ADMIN','ACHETEUR')" th:href="@{/achats/commandes}"
-                           class="btn btn-outline-secondary"><i class="bi bi-cart3"></i> Bons de commande</a>
-                        <a sec:authorize="hasAnyRole('ADMIN','ACHETEUR')" th:href="@{/achats/receptions}"
-                           class="btn btn-outline-secondary"><i class="bi bi-box-arrow-in-down"></i> Réceptions
-                            <span th:if="${receptionsAValider > 0}" class="badge text-bg-warning ms-1"
-                                  th:text="${receptionsAValider} + ' à valider'">1</span></a>
-                        <a sec:authorize="hasAnyRole('ADMIN','ACHETEUR')" th:href="@{/achats/fournisseurs}"
-                           class="btn btn-outline-secondary"><i class="bi bi-truck"></i> Fournisseurs</a>
-                        <a th:href="@{/articles}" class="btn btn-outline-secondary"><i class="bi bi-tags"></i> Articles</a>
-                    </div>
-                </div>
-            </div>
+        <div class="col" th:if="${ouvreVentes or v != null}">
+            <th:block th:replace="~{fragments/accueil :: tuile((${ouvreVentes} ? @{/ventes(statut='A_VALIDER')} : null),
+                'bi-shield-check', 'Ventes à contrôler', ${at.ventes()}, 'remise, perte ou crédit', 'icone-orange')}"></th:block>
         </div>
-        <div class="col-lg-6" sec:authorize="hasAnyRole('ADMIN','GESTIONNAIRE_STOCK')">
-            <div class="card border-0 shadow-sm h-100">
-                <div class="card-body p-4">
-                    <h3 class="h6 mb-3"><i class="bi bi-hammer text-primary"></i> Fabrication</h3>
-                    <div class="d-flex flex-wrap gap-2">
-                        <a sec:authorize="hasAnyRole('ADMIN','MAKER')" th:href="@{/fabrication/ordres/nouveau}"
-                           class="btn btn-primary"><i class="bi bi-plus-lg"></i> Nouvel ordre</a>
-                        <a th:href="@{/fabrication/ordres}" class="btn btn-outline-secondary">
-                            <i class="bi bi-hammer"></i> Ordres de fabrication
-                            <span th:if="${fabricationsAValider > 0}" class="badge text-bg-warning ms-1"
-                                  th:text="${fabricationsAValider} + ' à valider'">1</span></a>
-                        <a th:href="@{/fabrication/nomenclatures}" class="btn btn-outline-secondary">
-                            <i class="bi bi-diagram-3"></i> Nomenclatures</a>
-                    </div>
-                </div>
-            </div>
+        <div class="col" th:if="${ouvreFabrication or v != null}">
+            <th:block th:replace="~{fragments/accueil :: tuile((${ouvreFabrication} ? @{/fabrication/ordres(aValider=true)} : null),
+                'bi-hammer', 'Fabrications à contrôler', ${at.fabrications()}, 'remises et clôtures', 'icone-orange')}"></th:block>
         </div>
-        <div class="col-lg-6" sec:authorize="hasAnyRole('ADMIN','VENDEUR','ACHETEUR','GESTIONNAIRE_STOCK')">
-            <div class="card border-0 shadow-sm h-100">
-                <div class="card-body p-4">
-                    <h3 class="h6 mb-3"><i class="bi bi-receipt text-primary"></i> Ventes et stock</h3>
-                    <div class="d-flex flex-wrap gap-2">
-                        <a sec:authorize="hasAnyRole('ADMIN','VENDEUR')" th:href="@{/ventes/nouvelle}"
-                           class="btn btn-primary"><i class="bi bi-plus-lg"></i> Nouvelle vente</a>
-                        <a sec:authorize="hasAnyRole('ADMIN','VENDEUR')" th:href="@{/ventes}"
-                           class="btn btn-outline-secondary"><i class="bi bi-receipt"></i> Ventes
-                            <span th:if="${ventesAValider > 0}" class="badge text-bg-warning ms-1"
-                                  th:text="${ventesAValider} + ' à contrôler'">1</span></a>
-                        <a sec:authorize="hasAnyRole('ADMIN','VENDEUR')" th:href="@{/clients}"
-                           class="btn btn-outline-secondary"><i class="bi bi-person-lines-fill"></i> Clients</a>
-                        <a sec:authorize="hasAnyRole('ADMIN','ACHETEUR','GESTIONNAIRE_STOCK')" th:href="@{/stock}"
-                           class="btn btn-outline-secondary"><i class="bi bi-box-seam"></i> Stock</a>
-                    </div>
-                </div>
-            </div>
+        <div class="col" th:if="${ouvreInventaires}">
+            <th:block th:replace="~{fragments/accueil :: tuile((${ouvreInventaires} ? @{/stock/inventaires(statut='A_VALIDER')} : null),
+                'bi-clipboard-check', 'Inventaires à valider', ${at.inventaires()}, 'écarts à contrôler', 'icone-orange')}"></th:block>
         </div>
-        <div class="col-lg-6" sec:authorize="hasRole('ADMIN')">
-            <div class="card border-0 shadow-sm h-100">
-                <div class="card-body p-4">
-                    <h3 class="h6 mb-3"><i class="bi bi-gear text-primary"></i> Administration</h3>
-                    <div class="d-flex flex-wrap gap-2">
-                        <a th:href="@{/admin/utilisateurs}" class="btn btn-outline-secondary">
-                            <i class="bi bi-people-fill"></i> Utilisateurs</a>
-                        <a th:href="@{/admin/referentiels}" class="btn btn-outline-secondary">
-                            <i class="bi bi-list-check"></i> Référentiels</a>
-                        <a th:href="@{/admin/parametres}" class="btn btn-outline-secondary">
-                            <i class="bi bi-sliders"></i> Paramètres</a>
-                    </div>
-                </div>
-            </div>
+        <div class="col" th:if="${ouvreAchats or v != null}">
+            <th:block th:replace="~{fragments/accueil :: tuile((${ouvreAchats} ? @{/achats/commandes(retard=true)} : null),
+                'bi-clock-history', 'Commandes en retard', ${at.commandesEnRetard()}, 'livraison prévue dépassée', 'icone-rouge')}"></th:block>
+        </div>
+        <div class="col" th:if="${ouvreStock or v != null}">
+            <th:block th:replace="~{fragments/accueil :: tuile((${ouvreStock} ? @{/stock(rupture=true)} : null),
+                'bi-boxes', 'Articles en rupture', ${at.ruptures()}, 'stock tombé à 0', 'icone-rouge')}"></th:block>
         </div>
     </div>
+
+    <!-- ===== Periode analysee ===== -->
+    <form th:if="${v != null or f != null}" th:action="@{/}" method="get" class="card border-0 shadow-sm mb-3">
+        <div class="card-body py-2">
+            <div th:replace="~{fragments/commun :: periode(${filtre})}"></div>
+        </div>
+    </form>
+
+    <!-- ===================== Ventes et argent (ADMIN / CHECKER) ===================== -->
+    <th:block th:if="${v != null}" th:with="s=${v.synthese()}, c=${v.courbe()}, enc=${v.totalEncaisse()}">
+        <h2 class="h6 mb-2 mt-4">Ventes</h2>
+        <div class="row g-3 mb-3">
+            <div class="col-sm-6 col-xl-3">
+                <div class="card border-0 shadow-sm tuile">
+                    <div class="libelle"><span class="icone"><i class="bi bi-receipt"></i></span> <span th:text="|Chiffre d'affaires net${ht}|">Chiffre d'affaires net HT</span></div>
+                    <div class="valeur"><span th:text="${#numbers.formatDecimal(s.caNet(), 1, 'WHITESPACE', 2, 'COMMA')}">0</span> <small>MGA</small></div>
+                    <div class="detail"><span th:text="${s.factures()}">0</span> facture(s)<th:block th:if="${s.avoirs() > 0}">,
+                        <span th:text="${s.avoirs()}">0</span> avoir(s) déduit(s)</th:block></div>
+                    <div class="evolution" th:with="e=${v.evolutionCa()}"
+                         th:classappend="${e == null} ? '' : (${e.signum() > 0} ? 'hausse' : (${e.signum() < 0} ? 'baisse' : ''))">
+                        <th:block th:if="${e != null}">
+                            <i class="bi" th:classappend="${e.signum() > 0} ? 'bi-arrow-up-right' : (${e.signum() < 0} ? 'bi-arrow-down-right' : 'bi-arrow-right')"></i>
+                            <strong th:text="(${e.signum() > 0} ? '+' : '') + ${#numbers.formatDecimal(e, 1, 'WHITESPACE', 1, 'COMMA')} + ' %'">+12,3 %</strong>
+                            <span>vs <span th:text="${c.periodePrecedente()}">1er–16 nov. 2026</span></span>
+                        </th:block>
+                        <span th:if="${e == null}">Pas de ventes sur la période précédente (<span th:text="${c.periodePrecedente()}">…</span>)</span>
+                    </div>
+                </div>
+            </div>
+            <div class="col-sm-6 col-xl-3">
+                <div class="card border-0 shadow-sm tuile">
+                    <div class="libelle"><span class="icone"><i class="bi bi-graph-up-arrow"></i></span> Marge nette</div>
+                    <div class="valeur" th:classappend="${s.margeNette().signum() < 0} ? 'text-danger'">
+                        <span th:text="${#numbers.formatDecimal(s.margeNette(), 1, 'WHITESPACE', 2, 'COMMA')}">0</span> <small>MGA</small></div>
+                    <div class="detail" th:text="${s.tauxMarque() != null} ? ${#numbers.formatDecimal(s.tauxMarque(), 1, 'WHITESPACE', 1, 'COMMA')} + ' % du chiffre d’affaires' : 'Aucune vente sur la période'">0 %</div>
+                </div>
+            </div>
+            <div class="col-sm-6 col-xl-3">
+                <div class="card border-0 shadow-sm tuile">
+                    <div class="libelle"><span class="icone"><i class="bi bi-cash-coin"></i></span> Encaissé net</div>
+                    <div class="valeur"><span th:text="${#numbers.formatDecimal(enc.net(), 1, 'WHITESPACE', 2, 'COMMA')}">0</span> <small>MGA</small></div>
+                    <div class="detail" th:if="${enc.rembourse().signum() > 0}">dont <span th:text="${#numbers.formatDecimal(enc.rembourse(), 1, 'WHITESPACE', 2, 'COMMA')}">0</span> remboursés</div>
+                    <div class="detail"><span th:text="|Facturé net${ttc} :|">Facturé net TTC :</span>
+                        <span th:text="${#numbers.formatDecimal(s.ttcNet(), 1, 'WHITESPACE', 2, 'COMMA')}">0</span></div>
+                </div>
+            </div>
+            <div class="col-sm-6 col-xl-3">
+                <div class="card border-0 shadow-sm tuile">
+                    <div class="libelle"><span class="icone" th:classappend="${v.totalCreances().signum() > 0} ? 'icone-orange'"><i class="bi bi-wallet2"></i></span> Créances clients</div>
+                    <div class="valeur"><span th:text="${#numbers.formatDecimal(v.totalCreances(), 1, 'WHITESPACE', 2, 'COMMA')}">0</span> <small>MGA</small></div>
+                    <div class="detail">à encaisser à ce jour, <span th:text="${v.creances().size()}">0</span> client(s)</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="row g-3 mb-3">
+            <div class="col-xl-8">
+                <div class="card border-0 shadow-sm carte-graphique h-100">
+                    <div class="entete">
+                        <h2>Évolution du chiffre d'affaires</h2>
+                        <div class="btn-group btn-group-sm" role="group" aria-label="Mode d'affichage de la courbe">
+                            <button type="button" class="btn btn-outline-secondary active" data-mode-courbe="periode"
+                                    aria-pressed="true" th:text="${c.parJour()} ? 'Par jour' : 'Par mois'">Par jour</button>
+                            <button type="button" class="btn btn-outline-secondary" data-mode-courbe="cumul"
+                                    aria-pressed="false">Cumulé</button>
+                        </div>
+                    </div>
+                    <div class="legende mt-2">
+                        <span><span class="pastille" style="background:var(--tt-serie-1)"></span><span th:text="${c.periode()}">1er–16 déc. 2026</span></span>
+                        <span><span class="pastille pastille-tiret" style="background:var(--tt-texte-3)"></span>Période précédente
+                            (<span th:text="${c.periodePrecedente()}">1er–16 nov. 2026</span>)</span>
+                    </div>
+                    <div class="zone-graphique"><canvas id="graphique-courbe-ca" aria-label="Évolution du chiffre d'affaires sur la période" role="img"></canvas></div>
+                    <details class="donnees-graphique">
+                        <summary>Voir les données</summary>
+                        <table class="table table-sm">
+                            <thead><tr><th th:text="${c.parJour()} ? 'Jour' : 'Mois'">Jour</th>
+                                <th class="text-end" th:text="|CA net${ht}|">CA net HT</th>
+                                <th class="text-end">Période précédente</th></tr></thead>
+                            <tbody>
+                            <tr th:each="l, it : ${c.libelles()}" th:with="p=${c.caPrecedent()[it.index]}">
+                                <td th:text="${l}">01/12</td>
+                                <td class="text-end" th:text="${#numbers.formatDecimal(c.ca()[it.index], 1, 'WHITESPACE', 2, 'COMMA')}">0</td>
+                                <td class="text-end text-muted" th:text="${p == null} ? '—' : ${#numbers.formatDecimal(p, 1, 'WHITESPACE', 2, 'COMMA')}">0</td>
+                            </tr>
+                            </tbody>
+                        </table>
+                    </details>
+                </div>
+            </div>
+
+            <div class="col-xl-4">
+                <div class="card border-0 shadow-sm carte-graphique h-100">
+                    <div class="entete">
+                        <h2>Encaissements par mode</h2>
+                        <span class="note">net sur la période</span>
+                    </div>
+                    <div th:if="${v.encaissements().empty}" class="etat-vide">
+                        <i class="bi bi-cash-stack"></i> Aucun encaissement sur la période
+                    </div>
+                    <th:block th:unless="${v.encaissements().empty}">
+                        <div class="zone-graphique basse"><canvas id="graphique-encaissements" aria-label="Encaissements par mode de paiement" role="img"></canvas></div>
+                        <details class="donnees-graphique">
+                            <summary>Voir les données</summary>
+                            <table class="table table-sm">
+                                <thead><tr><th>Mode</th><th class="text-end">Encaissé</th><th class="text-end">Remboursé</th><th class="text-end">Net</th></tr></thead>
+                                <tbody>
+                                <tr th:each="e : ${v.encaissements()}">
+                                    <td th:text="${e.mode()}">Mode</td>
+                                    <td class="text-end" th:text="${#numbers.formatDecimal(e.encaisse(), 1, 'WHITESPACE', 2, 'COMMA')}">0</td>
+                                    <td class="text-end" th:text="${#numbers.formatDecimal(e.rembourse(), 1, 'WHITESPACE', 2, 'COMMA')}">0</td>
+                                    <td class="text-end" th:text="${#numbers.formatDecimal(e.net(), 1, 'WHITESPACE', 2, 'COMMA')}">0</td>
+                                </tr>
+                                </tbody>
+                            </table>
+                        </details>
+                    </th:block>
+                </div>
+            </div>
+
+            <div class="col-12" th:with="m=${v.parMois()}">
+                <div class="card border-0 shadow-sm carte-graphique">
+                    <div class="entete">
+                        <h2>Chiffre d'affaires et marge par mois</h2>
+                        <span class="note" th:text="|12 derniers mois${tvaApplicable ? ', HT' : ''}, avoirs déduits|">12 derniers mois, HT, avoirs déduits</span>
+                    </div>
+                    <div class="legende mt-2">
+                        <span><span class="pastille" style="background:var(--tt-serie-1)"></span>Chiffre d'affaires net</span>
+                        <span><span class="pastille" style="background:var(--tt-serie-2)"></span>Marge nette</span>
+                    </div>
+                    <div class="zone-graphique basse"><canvas id="graphique-mensuel" aria-label="Chiffre d'affaires et marge par mois" role="img"></canvas></div>
+                    <details class="donnees-graphique">
+                        <summary>Voir les données</summary>
+                        <table class="table table-sm">
+                            <thead><tr><th>Mois</th><th class="text-end" th:text="|CA net${ht}|">CA net HT</th><th class="text-end">Marge nette</th></tr></thead>
+                            <tbody>
+                            <tr th:each="l, it : ${m.mois()}">
+                                <td th:text="${l}">déc. 26</td>
+                                <td class="text-end" th:text="${#numbers.formatDecimal(m.ca()[it.index], 1, 'WHITESPACE', 2, 'COMMA')}">0</td>
+                                <td class="text-end" th:text="${#numbers.formatDecimal(m.marge()[it.index], 1, 'WHITESPACE', 2, 'COMMA')}">0</td>
+                            </tr>
+                            </tbody>
+                        </table>
+                    </details>
+                </div>
+            </div>
+        </div>
+
+        <div class="row g-3">
+            <div class="col-xl-7">
+                <div class="card border-0 shadow-sm h-100">
+                    <div class="card-body pb-2 flex-grow-0 d-flex justify-content-between align-items-baseline">
+                        <h2 class="h6 mb-0">Marge par article</h2>
+                        <span class="small text-muted">10 premiers sur la période</span>
+                    </div>
+                    <div class="table-responsive tableau-carte">
+                        <table class="table table-sm table-hover align-middle mb-0">
+                            <thead class="table-light">
+                            <tr><th>Article</th><th class="text-end">Quantité</th><th class="text-end" th:text="|CA net${ht}|">CA net HT</th>
+                                <th class="text-end">Coût</th><th class="text-end">Marge</th><th class="text-end">%</th></tr>
+                            </thead>
+                            <tbody>
+                            <tr th:if="${v.articles().empty}"><td colspan="6" class="text-center text-muted py-3">Aucune vente sur la période</td></tr>
+                            <tr th:each="l : ${v.articles()}">
+                                <td><div th:text="${l.designation()}">Désignation</div><code th:text="${l.reference()}">ART</code></td>
+                                <td class="text-end text-nowrap"><span th:text="${@nombres.qte(l.quantite())}">0</span>
+                                    <small class="text-muted" th:text="${l.unite()}">Pièce</small></td>
+                                <td class="text-end text-nowrap" th:text="${#numbers.formatDecimal(l.caHt(), 1, 'WHITESPACE', 2, 'COMMA')}">0</td>
+                                <td class="text-end text-muted text-nowrap" th:text="${#numbers.formatDecimal(l.cout(), 1, 'WHITESPACE', 2, 'COMMA')}">0</td>
+                                <td class="text-end fw-semibold text-nowrap" th:classappend="${l.marge().signum() < 0} ? 'text-danger'"
+                                    th:text="${#numbers.formatDecimal(l.marge(), 1, 'WHITESPACE', 2, 'COMMA')}">0</td>
+                                <td class="text-end text-nowrap" th:text="${l.tauxMarque() != null} ? ${#numbers.formatDecimal(l.tauxMarque(), 1, 'WHITESPACE', 1, 'COMMA')} + ' %' : '—'">0</td>
+                            </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-xl-5">
+                <div class="card border-0 shadow-sm h-100">
+                    <div class="card-body pb-2 flex-grow-0 d-flex justify-content-between align-items-baseline">
+                        <h2 class="h6 mb-0">Créances par client</h2>
+                        <a th:if="${ouvreVentes and !v.creances().empty}" class="small" th:href="@{/clients/creances}">Toutes les créances</a>
+                    </div>
+                    <div class="table-responsive tableau-carte">
+                        <table class="table table-sm align-middle mb-0">
+                            <thead class="table-light">
+                            <tr><th>Client</th><th class="text-end">Plus ancienne</th><th class="text-end">Reste dû</th></tr>
+                            </thead>
+                            <tbody>
+                            <tr th:if="${v.creances().empty}"><td colspan="3" class="text-center text-muted py-3">Aucune créance : toutes les factures sont payées</td></tr>
+                            <tr th:each="cr, it : ${v.creances()}" th:if="${it.index < 5}">
+                                <td>
+                                    <a th:if="${ouvreVentes}" class="text-decoration-none" th:href="@{/clients/{id}(id=${cr.client().id})}" th:text="${cr.client().nom}">Client</a>
+                                    <span th:unless="${ouvreVentes}" th:text="${cr.client().nom}">Client</span>
+                                    <span th:if="${cr.plafondDepasse()}" class="badge text-bg-danger ms-1">Plafond dépassé</span>
+                                    <span th:if="${cr.comptantImpaye()}" class="badge text-bg-warning ms-1">Comptant impayé</span>
+                                    <div class="small text-muted" th:text="${cr.factures()} + ' facture(s)'">1 facture(s)</div>
+                                </td>
+                                <td class="text-end text-nowrap" th:text="${cr.jours() == 0} ? 'aujourd\'hui' : ${cr.jours()} + ' jour(s)'">10 jour(s)</td>
+                                <td class="text-end text-nowrap fw-semibold" th:text="${#numbers.formatDecimal(cr.reste(), 1, 'WHITESPACE', 2, 'COMMA')}">0</td>
+                            </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </th:block>
+
+    <!-- ===================== Fabrication (montants : ADMIN / CHECKER) ===================== -->
+    <th:block th:if="${f != null}" th:with="p=${f.production()}, pm=${f.parMois()}, mt=${f.montants()}">
+        <h2 class="h6 mb-2 mt-4" th:text="${mt != null} ? 'Fabrication et stock' : 'Fabrication'">Fabrication et stock</h2>
+        <div class="row g-3 mb-3">
+            <div th:class="${mt != null} ? 'col-sm-6 col-xl-3' : 'col-sm-6 col-xl-4'">
+                <div class="card border-0 shadow-sm tuile">
+                    <div class="libelle"><span class="icone"><i class="bi bi-hammer"></i></span> Pièces bonnes produites</div>
+                    <div class="valeur" th:text="${@nombres.qte(p.bonnes())}">0</div>
+                    <div class="detail"><span th:text="${p.ordres()}">0</span> ordre(s) terminé(s) sur la période</div>
+                </div>
+            </div>
+            <div th:class="${mt != null} ? 'col-sm-6 col-xl-3' : 'col-sm-6 col-xl-4'">
+                <div class="card border-0 shadow-sm tuile">
+                    <div class="libelle"><span class="icone"><i class="bi bi-exclamation-diamond"></i></span> Taux de rebut</div>
+                    <div class="valeur" th:text="${p.tauxRebut() != null} ? ${#numbers.formatDecimal(p.tauxRebut(), 1, 'WHITESPACE', 1, 'COMMA')} + ' %' : '—'">0 %</div>
+                    <div class="detail" th:text="${p.tauxRebut() != null} ? ${@nombres.qte(p.ratees())} + ' pièce(s) ratée(s)' : 'Aucune production sur la période'">0</div>
+                </div>
+            </div>
+            <div th:class="${mt != null} ? 'col-sm-6 col-xl-3' : 'col-sm-6 col-xl-4'">
+                <div class="card border-0 shadow-sm tuile">
+                    <div class="libelle"><span class="icone"><i class="bi bi-person-gear"></i></span>
+                        <span th:text="${mt != null} ? 'Matières chez les ouvriers' : 'Ordres chez les ouvriers'">Matières chez les ouvriers</span></div>
+                    <div class="valeur" th:if="${mt != null}"><span th:text="${#numbers.formatDecimal(mt.matieresChezOuvriers(), 1, 'WHITESPACE', 2, 'COMMA')}">0</span> <small>MGA</small></div>
+                    <div class="valeur" th:if="${mt == null}" th:text="${f.ordresChezOuvriers()}">0</div>
+                    <div class="detail" th:text="${mt != null} ? ${f.ordresChezOuvriers()} + ' ordre(s) à ce jour, matières hors stock' : 'à ce jour, matières déjà sorties du stock'">à ce jour</div>
+                </div>
+            </div>
+            <div class="col-sm-6 col-xl-3" th:if="${mt != null}">
+                <div class="card border-0 shadow-sm tuile">
+                    <div class="libelle"><span class="icone"><i class="bi bi-box-seam"></i></span> Valeur du stock</div>
+                    <div class="valeur"><span th:text="${#numbers.formatDecimal(mt.totalStock(), 1, 'WHITESPACE', 2, 'COMMA')}">0</span> <small>MGA</small></div>
+                    <div class="detail d-flex justify-content-between gap-2" th:each="vs : ${mt.stock()}">
+                        <span th:text="${vs.type()}">Matière première</span>
+                        <span class="text-nowrap" th:text="${#numbers.formatDecimal(vs.valeur(), 1, 'WHITESPACE', 2, 'COMMA')}">0</span></div>
+                </div>
+            </div>
+        </div>
+
+        <div class="row g-3">
+            <div class="col-xl-6">
+                <div class="card border-0 shadow-sm carte-graphique h-100">
+                    <div class="entete">
+                        <h2>Production par mois</h2>
+                        <span class="note">12 derniers mois, en pièces</span>
+                    </div>
+                    <div th:if="${pm.vide()}" class="etat-vide"><i class="bi bi-hammer"></i> Aucun ordre terminé sur 12 mois</div>
+                    <th:block th:unless="${pm.vide()}">
+                        <div class="legende mt-2">
+                            <span><span class="pastille" style="background:var(--tt-serie-1)"></span>Bonnes</span>
+                            <span><span class="pastille" style="background:var(--tt-serie-2)"></span>Ratées</span>
+                        </div>
+                        <div class="zone-graphique basse"><canvas id="graphique-production" aria-label="Pièces bonnes et ratées par mois" role="img"></canvas></div>
+                        <details class="donnees-graphique">
+                            <summary>Voir les données</summary>
+                            <table class="table table-sm">
+                                <thead><tr><th>Mois</th><th class="text-end">Bonnes</th><th class="text-end">Ratées</th></tr></thead>
+                                <tbody>
+                                <tr th:each="l, it : ${pm.mois()}">
+                                    <td th:text="${l}">déc. 26</td>
+                                    <td class="text-end" th:text="${@nombres.qte(pm.bonnes()[it.index])}">0</td>
+                                    <td class="text-end" th:text="${@nombres.qte(pm.ratees()[it.index])}">0</td>
+                                </tr>
+                                </tbody>
+                            </table>
+                        </details>
+                    </th:block>
+                </div>
+            </div>
+
+            <div class="col-xl-6">
+                <div class="card border-0 shadow-sm h-100">
+                    <div class="card-body pb-2 flex-grow-0 d-flex justify-content-between align-items-baseline">
+                        <h2 class="h6 mb-0">Fabricable avec le stock actuel</h2>
+                        <span class="small text-muted">si toutes les matières vont à ce produit</span>
+                    </div>
+                    <div class="table-responsive tableau-carte">
+                        <table class="table table-sm align-middle mb-0">
+                            <thead class="table-light">
+                            <tr><th>Produit</th><th class="text-end">En stock</th><th class="text-end">Fabricable</th><th>Matière qui limite</th></tr>
+                            </thead>
+                            <tbody>
+                            <tr th:if="${f.fabricables().empty}"><td colspan="4" class="text-center text-muted py-3">Aucune nomenclature enregistrée</td></tr>
+                            <tr th:each="l : ${f.fabricables()}">
+                                <td><div th:text="${l.designation()}">Bêche</div><code th:text="${l.reference()}">ART</code></td>
+                                <td class="text-end" th:text="${@nombres.qte(l.enStock())}">0</td>
+                                <td class="text-end fw-semibold" th:classappend="${l.possible().signum() == 0} ? 'text-danger'" th:text="${@nombres.qte(l.possible())}">0</td>
+                                <td><div th:text="${l.matiere()}">Lame ressort</div>
+                                    <div class="small text-muted" th:text="'reste ' + ${@nombres.qte(l.matiereEnStock())} + ' ' + ${l.uniteMatiere()}">reste 12 kg</div></td>
+                            </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-12">
+                <div class="card border-0 shadow-sm">
+                    <div class="card-body pb-2 flex-grow-0 d-flex justify-content-between align-items-baseline">
+                        <h2 class="h6 mb-0">Écarts de matière</h2>
+                        <span class="small text-muted">consommé moins recette, ordres terminés sur la période</span>
+                    </div>
+                    <div class="table-responsive tableau-carte">
+                        <table class="table table-sm align-middle mb-0">
+                            <thead class="table-light">
+                            <tr><th>Matière</th><th class="text-end">Écart</th><th class="text-end" th:if="${mt != null}">Valeur (MGA)</th></tr>
+                            </thead>
+                            <tbody>
+                            <tr th:if="${f.ecarts().empty}"><td th:colspan="${mt != null} ? 3 : 2" class="text-center text-muted py-3">Aucun écart sur la période</td></tr>
+                            <tr th:each="l : ${f.ecarts()}">
+                                <td><span th:text="${l.designation()}">Lame ressort</span> <code th:text="${l.reference()}">ART</code></td>
+                                <td class="text-end text-nowrap"><span th:text="(${l.quantite().signum() > 0} ? '+' : '') + ${@nombres.qte(l.quantite())}">+1</span>
+                                    <small class="text-muted" th:text="${l.unite()}">kg</small></td>
+                                <td class="text-end text-nowrap fw-semibold" th:if="${mt != null}" th:text="${#numbers.formatDecimal(l.valeur(), 1, 'WHITESPACE', 2, 'COMMA')}">0</td>
+                            </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </th:block>
+
+    <!-- ===== Series des graphiques, lues par accueil.js (absentes si l'utilisateur n'y a pas droit) ===== -->
+    <th:block th:if="${v != null or f != null}">
+        <script th:inline="javascript">
+            window.donneesAccueil = {};
+        </script>
+        <script th:if="${v != null}" th:inline="javascript">
+            window.donneesAccueil.courbe = {
+                libelles: /*[[${v.courbe().libelles()}]]*/ [],
+                ca: /*[[${v.courbe().ca()}]]*/ [],
+                caPrecedent: /*[[${v.courbe().caPrecedent()}]]*/ [],
+                periode: /*[[${v.courbe().periode()}]]*/ '',
+                periodePrecedente: /*[[${v.courbe().periodePrecedente()}]]*/ ''
+            };
+            window.donneesAccueil.ventes = {
+                mois: /*[[${v.parMois().mois()}]]*/ [],
+                ca: /*[[${v.parMois().ca()}]]*/ [],
+                marge: /*[[${v.parMois().marge()}]]*/ []
+            };
+            window.donneesAccueil.encaissements = {
+                modes: /*[[${v.encaissements().![mode()]}]]*/ [],
+                montants: /*[[${v.encaissements().![net()]}]]*/ []
+            };
+        </script>
+        <script th:if="${f != null}" th:inline="javascript">
+            window.donneesAccueil.production = {
+                mois: /*[[${f.parMois().mois()}]]*/ [],
+                bonnes: /*[[${f.parMois().bonnes()}]]*/ [],
+                ratees: /*[[${f.parMois().ratees()}]]*/ []
+            };
+        </script>
+        <script th:src="@{/webjars/chart.js/4.4.1/dist/chart.umd.js}"></script>
+        <script th:src="@{/js/accueil.js}"></script>
+    </th:block>
 </main>
 </body>
 </html>

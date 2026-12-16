@@ -42,6 +42,11 @@ public class Reception {
     @JoinColumn(name = "commande_id", updatable = false)
     private CommandeAchat commande;
 
+    /** Ou la marchandise est rangee. */
+    @ManyToOne(fetch = FetchType.EAGER, optional = false)
+    @JoinColumn(name = "entrepot_id")
+    private Entrepot entrepot;
+
     @Column(name = "date_reception", nullable = false)
     private LocalDate dateReception;
 

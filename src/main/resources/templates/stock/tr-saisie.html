@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="fr"
+      xmlns:th="http://www.thymeleaf.org"
+      xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout}">
+<head>
+    <title>Nouveau transfert</title>
+</head>
+<body>
+<h1 layout:fragment="titre-page" class="h5 mb-0">
+    <a th:href="@{/stock/transferts}" class="text-decoration-none text-muted">Transferts</a>
+    <i class="bi bi-chevron-right small text-muted"></i> <span>Nouveau transfert</span>
+</h1>
+
+<main layout:fragment="content">
+    <div th:if="${entrepots.size() < 2}" class="alert alert-warning">
+        <i class="bi bi-exclamation-triangle"></i> Il faut au moins deux entrepôts actifs pour faire un transfert.
+        <a th:href="@{/stock/entrepots/nouveau}">Créer un entrepôt</a>
+    </div>
+
+<form th:action="@{/stock/transferts/enregistrer}" th:object="${form}" method="post" novalidate id="form-transfert"
+      th:attr="data-url=@{/stock/transferts/nouveau}"
+      data-confirmation-titre="Enregistrer le transfert"
+      data-confirmation="Les quantités saisies vont changer d'entrepôt immédiatement. Un transfert ne se modifie plus : une erreur se corrige par un transfert en sens inverse."
+      data-confirmation-bouton="Transférer">
+
+    <div th:if="${#fields.hasGlobalErrors()}" class="alert alert-danger">
+        <p th:each="e : ${#fields.globalErrors()}" th:text="${e}" class="mb-0">Erreur</p>
+    </div>
+
+    <div class="card border-0 shadow-sm mb-3">
+        <div class="card-body">
+            <div class="row g-3">
+                <div class="col-sm-6 col-md-4">
+                    <div th:replace="~{fragments/commun :: champEntrepot('sourceId', 'De')}"></div>
+                </div>
+                <div class="col-sm-6 col-md-4">
+                    <label for="destinationId" class="form-label">Vers <span class="text-danger">*</span></label>
+                    <select th:field="*{destinationId}" class="form-select" th:classappend="${#fields.hasErrors('destinationId')} ? 'is-invalid'">
+                        <option value="">— Choisir —</option>
+                        <option th:each="e : ${entrepots}" th:unless="${e.id == form.sourceId}" th:value="${e.id}" th:text="${e.nom}">Entrepôt</option>
+                    </select>
+                    <div class="invalid-feedback" th:errors="*{destinationId}">Erreur</div>
+                </div>
+                <div class="col-sm-6 col-md-4">
+                    <label for="dateTransfert" class="form-label">Date <span class="text-danger">*</span></label>
+                    <input type="date" th:field="*{dateTransfert}" class="form-control"
+                           th:classappend="${#fields.hasErrors('dateTransfert')} ? 'is-invalid'">
+                    <div class="invalid-feedback" th:errors="*{dateTransfert}">Erreur</div>
+                </div>
+                <div class="col-12">
+                    <label for="observations" class="form-label">Observations</label>
+                    <input type="text" th:field="*{observations}" class="form-control" maxlength="2000"
+                           th:classappend="${#fields.hasErrors('observations')} ? 'is-invalid'">
+                    <div class="invalid-feedback" th:errors="*{observations}">Erreur</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card border-0 shadow-sm mb-3">
+        <div class="card-body pb-2 d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <h2 class="h6 mb-0">Articles à déplacer <span class="badge text-bg-primary ms-1" id="nb-articles">0</span></h2>
+            <div class="input-group input-group-sm" style="max-width: 20rem;">
+                <span class="input-group-text"><i class="bi bi-funnel"></i></span>
+                <input type="search" class="form-control" id="filtre-articles" placeholder="Filtrer les articles" aria-label="Filtrer les articles">
+            </div>
+        </div>
+        <div class="table-responsive">
+            <table class="table align-middle mb-0" id="table-articles">
+                <thead class="table-light">
+                <tr>
+                    <th>Article</th>
+                    <th class="text-end">Disponible</th>
+                    <th style="width:280px;min-width:220px" class="text-end">Quantité à déplacer</th>
+                </tr>
+                </thead>
+                <tbody>
+                <tr th:if="${stocks.empty}"><td colspan="3" class="text-center text-muted py-4">Aucun article en stock dans cet entrepôt</td></tr>
+                <tr th:each="s, it : ${stocks}" class="ligne" th:with="a=${s.article}, gel=${geles[s.article.id]}"
+                    th:attr="data-texte=${#strings.toLowerCase(a.reference + ' ' + a.designation)}">
+                    <td>
+                        <input type="hidden" th:field="*{lignes[__${it.index}__].articleId}">
+                        <code th:text="${a.reference}">ART</code> <span th:text="${a.designation}">Désignation</span>
+                        <span th:unless="${a.actif}" class="badge text-bg-secondary ms-1">Inactif</span>
+                        <span th:if="${gel != null}" class="badge text-bg-info ms-1" title="Gelé par un inventaire en cours"><i class="bi bi-snow"></i> <span th:text="${gel}">INV</span></span>
+                    </td>
+                    <td class="text-end text-nowrap"><span th:text="${@nombres.qte(s.quantite)}">20</span>
+                        <small class="text-muted" th:text="${a.unite.libelle}">Pièce</small></td>
+                    <td>
+                        <div class="input-group input-group-sm has-validation">
+                            <input type="number" step="0.001" min="0" th:field="*{lignes[__${it.index}__].quantite}"
+                                   class="form-control text-end champ-quantite" aria-label="Quantité à déplacer"
+                                   th:attr="data-disponible=${s.quantite.stripTrailingZeros().toPlainString()}" th:disabled="${gel != null}"
+                                   th:classappend="${#fields.hasErrors('lignes[__${it.index}__].quantite')} ? 'is-invalid'">
+                            <button type="button" class="btn btn-outline-secondary tout" th:disabled="${gel != null}" data-sans-loader>Tout</button>
+                            <div class="invalid-feedback" th:errors="*{lignes[__${it.index}__].quantite}">Erreur</div>
+                        </div>
+                    </td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="d-flex gap-2">
+        <button type="submit" class="btn btn-primary"><i class="bi bi-arrow-left-right"></i> Transférer</button>
+        <a th:href="@{/stock/transferts}" class="btn btn-outline-secondary">Annuler</a>
+    </div>
+</form>
+
+<script th:src="@{/js/tr-saisie.js}"></script>
+</main>
+</body>
+</html>

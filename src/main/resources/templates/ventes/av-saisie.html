@@ -80,10 +80,15 @@
         </div>
 
         <div class="card border-0 shadow-sm mb-3">
-            <div class="card-body">
-                <label for="motif" class="form-label">Motif de l'avoir <span class="text-danger">*</span></label>
-                <input type="text" th:field="*{motif}" class="form-control" maxlength="255" required
-                       placeholder="ex. Retour client : bêche fêlée / Erreur de quantité facturée / Geste commercial">
+            <div class="card-body row g-3">
+                <div class="col-md-8">
+                    <label for="motif" class="form-label">Motif de l'avoir <span class="text-danger">*</span></label>
+                    <input type="text" th:field="*{motif}" class="form-control" maxlength="255" required
+                           placeholder="ex. Retour client : bêche fêlée / Erreur de quantité facturée / Geste commercial">
+                </div>
+                <div class="col-md-4">
+                    <div th:replace="~{fragments/commun :: champEntrepot('entrepotId', 'Articles rendus rangés dans')}"></div>
+                </div>
             </div>
         </div>
 

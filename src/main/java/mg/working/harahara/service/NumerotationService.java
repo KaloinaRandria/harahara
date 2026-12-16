@@ -22,6 +22,10 @@ public class NumerotationService {
     public static final String FACTURE = "FV";
     /** Avoir sur facture (AV-2026-0001). */
     public static final String AVOIR = "AV";
+    /** Transfert entre entrepots (TR-2026-0001). */
+    public static final String TRANSFERT = "TR";
+    /** Inventaire physique (INV-2026-0001). */
+    public static final String INVENTAIRE = "INV";
     /** Articles du catalogue : compteur unique, sans annee (ART-0001). */
     public static final String ARTICLE = "ART";
     /** Valeur de la colonne annee pour les compteurs non annuels. */

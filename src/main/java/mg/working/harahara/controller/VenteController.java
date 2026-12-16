@@ -16,6 +16,7 @@ import mg.working.harahara.entity.Vente;
 import mg.working.harahara.exception.RegleMetierException;
 import mg.working.harahara.service.AvoirService;
 import mg.working.harahara.service.ClientService;
+import mg.working.harahara.service.EntrepotService;
 import mg.working.harahara.service.FactureService;
 import mg.working.harahara.service.Montants;
 import mg.working.harahara.service.PaiementService;
@@ -73,6 +74,7 @@ public class VenteController {
     private final VenteService venteService;
     private final ClientService clientService;
     private final StockService stockService;
+    private final EntrepotService entrepotService;
     private final ParametreService parametreService;
     private final FactureService factureService;
     private final PaiementService paiementService;
@@ -264,6 +266,7 @@ public class VenteController {
         model.addAttribute("lignesVente", vente.getLignes().stream()
                 .collect(Collectors.toMap(l -> l.getId(), Function.identity())));
         model.addAttribute("erreur", erreur);
+        model.addAttribute("entrepots", entrepotService.pourSaisie(vente.getEntrepot()));
         return "ventes/av-saisie";
     }
 
@@ -306,6 +309,7 @@ public class VenteController {
     public String nouvelle(Model model) {
         VenteForm form = new VenteForm();
         form.setClientId(clientService.comptoir().getId());
+        form.setEntrepotId(entrepotService.principal().getId());
         form.getLignes().add(new LigneVenteForm());
         return afficherFormulaire(form, null, model);
     }
@@ -409,13 +413,14 @@ public class VenteController {
             clients.add(existante.getClient());
         }
         List<Article> articles = venteService.articlesVendables();
-        Map<Long, BigDecimal> stocks = stockService.disponibles(articles.stream().map(Article::getId).toList());
 
         model.addAttribute("form", form);
         model.addAttribute("vente", existante);
         model.addAttribute("clients", clients);
         model.addAttribute("articles", articles);
-        model.addAttribute("stocks", stocks);
+        model.addAttribute("entrepots", entrepotService.pourSaisie(existante == null ? null : existante.getEntrepot()));
+        // stock par entrepot : fv-saisie.js met a jour les quantites disponibles quand l'entrepot change
+        model.addAttribute("stocks", stockService.disponiblesParEntrepot(articles.stream().map(Article::getId).toList()));
         model.addAttribute("parametre", parametreService.obtenir());
         return "ventes/fv-saisie";
     }

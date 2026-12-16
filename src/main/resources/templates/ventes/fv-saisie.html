@@ -28,7 +28,7 @@
     <div class="card border-0 shadow-sm mb-3">
         <div class="card-body">
             <div class="row g-3">
-                <div class="col-md-6">
+                <div class="col-md-5">
                     <label for="clientId" class="form-label">Client <span class="text-danger">*</span></label>
                     <select th:field="*{clientId}" class="form-select" data-recherche="Rechercher un client (nom, téléphone, NIF)"
                             th:classappend="${#fields.hasErrors('clientId')} ? 'is-invalid'">
@@ -38,7 +38,10 @@
                     </select>
                     <div class="invalid-feedback" th:errors="*{clientId}">Erreur</div>
                 </div>
-                <div class="col-md-6">
+                <div class="col-md-3">
+                    <div th:replace="~{fragments/commun :: champEntrepot('entrepotId', 'Articles pris dans')}"></div>
+                </div>
+                <div class="col-md-4">
                     <label for="observations" class="form-label">Observations</label>
                     <input type="text" th:field="*{observations}" class="form-control"
                            placeholder="Bon de commande client, conditions…"
@@ -89,16 +92,14 @@
                                     th:classappend="${#fields.hasErrors('lignes[__${it.index}__].articleId')} ? 'is-invalid'">
                                 <option value="">— Choisir —</option>
                                 <option th:each="a : ${articles}" th:value="${a.id}"
-                                        th:with="stockAffiche=${stocks[a.id] != null} ? ${@nombres.qte(stocks[a.id])} : '0',
-                                                 contenanceAffiche=${a.achatParConditionnement} ? ${@nombres.qte(a.quantiteParUniteAchat)} : '',
+                                        th:with="contenanceAffiche=${a.achatParConditionnement} ? ${@nombres.qte(a.quantiteParUniteAchat)} : '',
                                                  uniteStock=${#strings.toLowerCase(a.unite.libelle)}"
                                         th:data-prix="${a.prixVenteHt}"
                                         th:data-prix-paquet="${a.prixConditionnementEffectif}"
                                         th:data-contenance="${a.achatParConditionnement} ? ${a.quantiteParUniteAchat} : null"
                                         th:data-unite="${a.unite.libelle}"
                                         th:data-unite-paquet="${a.achatParConditionnement} ? ${a.uniteAchat.libelle} : null"
-                                        th:data-stock="${stocks[a.id]}"
-                                        th:data-detail="'Stock ' + ${stockAffiche} + ' ' + ${uniteStock} + ' · ' + ${#numbers.formatDecimal(a.prixVenteHt, 1, 'WHITESPACE', 2, 'COMMA')} + ' MGA / ' + ${uniteStock} + (${a.achatParConditionnement} ? ' · ' + ${#strings.toLowerCase(a.uniteAchat.libelle)} + ' de ' + ${contenanceAffiche} : '')"
+                                        th:data-info="${#numbers.formatDecimal(a.prixVenteHt, 1, 'WHITESPACE', 2, 'COMMA')} + ' MGA / ' + ${uniteStock} + (${a.achatParConditionnement} ? ' · ' + ${#strings.toLowerCase(a.uniteAchat.libelle)} + ' de ' + ${contenanceAffiche} : '')"
                                         th:text="${a.reference} + ' — ' + ${a.designation}">Article</option>
                             </select>
                             <div class="invalid-feedback" th:errors="*{lignes[__${it.index}__].articleId}">Erreur</div>
@@ -151,7 +152,7 @@
             </div>
             <div class="alert alert-danger py-2 small mt-2 d-none" id="alerte-stock">
                 <i class="bi bi-box-seam"></i>
-                Une quantité dépasse le stock disponible (pièces et paquets cumulés) : la vente ne pourra pas être validée.
+                Une quantité dépasse le stock de l'entrepôt choisi (pièces et paquets cumulés) : la vente ne pourra pas être validée.
             </div>
         </div>
     </div>
@@ -172,16 +173,14 @@
             <select data-champ="articleId" class="form-select form-select-sm champ-article" data-recherche="Référence ou désignation">
                 <option value="">— Choisir —</option>
                 <option th:each="a : ${articles}" th:value="${a.id}"
-                                        th:with="stockAffiche=${stocks[a.id] != null} ? ${@nombres.qte(stocks[a.id])} : '0',
-                                                 contenanceAffiche=${a.achatParConditionnement} ? ${@nombres.qte(a.quantiteParUniteAchat)} : '',
+                                        th:with="contenanceAffiche=${a.achatParConditionnement} ? ${@nombres.qte(a.quantiteParUniteAchat)} : '',
                                                  uniteStock=${#strings.toLowerCase(a.unite.libelle)}"
                                         th:data-prix="${a.prixVenteHt}"
                                         th:data-prix-paquet="${a.prixConditionnementEffectif}"
                                         th:data-contenance="${a.achatParConditionnement} ? ${a.quantiteParUniteAchat} : null"
                                         th:data-unite="${a.unite.libelle}"
                                         th:data-unite-paquet="${a.achatParConditionnement} ? ${a.uniteAchat.libelle} : null"
-                                        th:data-stock="${stocks[a.id]}"
-                                        th:data-detail="'Stock ' + ${stockAffiche} + ' ' + ${uniteStock} + ' · ' + ${#numbers.formatDecimal(a.prixVenteHt, 1, 'WHITESPACE', 2, 'COMMA')} + ' MGA / ' + ${uniteStock} + (${a.achatParConditionnement} ? ' · ' + ${#strings.toLowerCase(a.uniteAchat.libelle)} + ' de ' + ${contenanceAffiche} : '')"
+                                        th:data-info="${#numbers.formatDecimal(a.prixVenteHt, 1, 'WHITESPACE', 2, 'COMMA')} + ' MGA / ' + ${uniteStock} + (${a.achatParConditionnement} ? ' · ' + ${#strings.toLowerCase(a.uniteAchat.libelle)} + ' de ' + ${contenanceAffiche} : '')"
                                         th:text="${a.reference} + ' — ' + ${a.designation}">Article</option>
             </select>
         </td>
@@ -206,6 +205,9 @@
     </tr>
 </template>
 
+<script th:inline="javascript">
+    window.STOCKS = /*[[${stocks}]]*/ {};
+</script>
 <script th:src="@{/js/fv-saisie.js}"></script>
 </main>
 </body>

@@ -90,6 +90,12 @@
                     <dl class="row mb-0">
                         <dt class="col-5 fw-normal text-muted">Date</dt>
                         <dd class="col-7 mb-1"><span th:text="${#temporals.format(o.dateOrdre, 'dd/MM/yyyy')}">date</span></dd>
+                        <dt class="col-5 fw-normal text-muted">Matières prises dans</dt>
+                        <dd class="col-7 mb-1" th:text="${o.entrepot.nom}">Entrepôt</dd>
+                        <th:block th:if="${o.entrepotProduit != null}">
+                            <dt class="col-5 fw-normal text-muted">Produits rangés dans</dt>
+                            <dd class="col-7 mb-1" th:text="${o.entrepotProduit.nom}">Entrepôt</dd>
+                        </th:block>
                         <dt class="col-5 fw-normal text-muted">Quantité prévue</dt>
                         <dd class="col-7 mb-1"><span th:text="${@nombres.qte(o.quantitePrevue)}">10</span></dd>
                     </dl>
@@ -158,7 +164,7 @@
                 </tr>
                 </thead>
                 <tbody>
-                <tr th:each="l : ${o.lignes}" th:with="dispo=${disponibles.get(l.article.id)}, manque=${o.statut.avantRemise and dispo.compareTo(l.quantiteRemise) < 0}">
+                <tr th:each="l : ${o.lignes}" th:with="dispo=${disponibles.get(l.article.id) ?: T(java.math.BigDecimal).ZERO}, manque=${o.statut.avantRemise and dispo.compareTo(l.quantiteRemise) < 0}">
                     <td><code th:text="${l.article.reference}">ART</code> <span th:text="${l.article.designation}">Lame</span>
                         <small class="text-muted" th:text="'(' + ${l.article.unite.libelle} + ')'">(kg)</small></td>
                     <td class="text-end text-muted" th:text="${@nombres.qte(o.retourSaisi ? l.quantiteTheorique : l.quantiteBesoin)}">20</td>

@@ -39,6 +39,7 @@ public interface AvoirRepository extends JpaRepository<Avoir, Long> {
             select distinct a from Avoir a
             join fetch a.vente v
             join fetch v.client
+            join fetch a.entrepot
             join fetch a.saisiPar
             left join fetch a.lignes la
             left join fetch la.ligneVente lv

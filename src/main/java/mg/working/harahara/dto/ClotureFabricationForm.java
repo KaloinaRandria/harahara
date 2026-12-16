@@ -29,6 +29,10 @@ public class ClotureFabricationForm {
     @Digits(integer = 12, fraction = 3, message = "3 décimales maximum")
     private BigDecimal quantiteRatee = BigDecimal.ZERO;
 
+    /** Ou sont ranges les produits finis. */
+    @NotNull(message = "Choisissez un entrepôt")
+    private Long entrepotProduitId;
+
     /** Montant global pour l'ordre ; facultatif (vide = 0). */
     @DecimalMin(value = "0", message = "Ne peut pas être négative")
     @Digits(integer = 16, fraction = 2, message = "2 décimales maximum")

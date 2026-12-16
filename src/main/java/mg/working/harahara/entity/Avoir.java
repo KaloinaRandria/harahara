@@ -44,6 +44,11 @@ public class Avoir {
     @JoinColumn(name = "vente_id", updatable = false)
     private Vente vente;
 
+    /** Ou reviennent les articles rendus (celui de la vente par defaut). */
+    @ManyToOne(fetch = FetchType.EAGER, optional = false)
+    @JoinColumn(name = "entrepot_id", updatable = false)
+    private Entrepot entrepot;
+
     @Column(name = "date_avoir", nullable = false, updatable = false)
     private LocalDate dateAvoir = LocalDate.now();
 

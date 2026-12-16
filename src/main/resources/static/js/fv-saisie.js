@@ -5,6 +5,7 @@
  *  - prix catalogue selon l'unite choisie, conversion « = 200 pièce(s) », paquet entier
  *  - remise deduite du prix negocie (vide = prix catalogue), montants et totaux en direct
  *    (TVA sur le total HT, arrondie a l'Ariary comme sur la facture)
+ *  - entrepot : window.STOCKS[entrepot][article] donne le stock affiche et les alertes
  *  - alertes remise > plafond et quantite > stock (pieces et paquets d'un meme article cumules)
  * Le serveur recalcule tout : ceci n'est qu'un apercu.
  */
@@ -14,6 +15,8 @@
 
     const corps = form.querySelector('#table-lignes tbody');
     const modele = document.getElementById('modele-ligne');
+    const stocks = window.STOCKS || {};
+    const entrepot = form.querySelector('#entrepotId');
     const tva = parseFloat(form.dataset.tva) || 0;
     const remiseMax = parseFloat(form.dataset.remiseMax) || 0;
     const fmt = new Intl.NumberFormat('fr-FR', {minimumFractionDigits: 2, maximumFractionDigits: 2});
@@ -21,6 +24,20 @@
     const nombre = (c) => { const v = parseFloat(c && c.value); return isNaN(v) ? 0 : v; };
     const decimal = (texte) => { const v = parseFloat(texte); return isNaN(v) ? null : v; };
     const minuscule = (texte) => (texte || '').toLowerCase();
+
+    const disponible = (articleId) => decimal((stocks[entrepot.value] || {})[articleId]) ?? 0;
+
+    /** Stock de l'entrepot choisi dans le detail des listes d'articles (et dans le modele de ligne). */
+    function majDetails() {
+        [...corps.querySelectorAll('select.champ-article'), modele.content.querySelector('select.champ-article')].forEach((select) => {
+            const liste = select.tomselect;
+            [...select.options].filter((o) => o.value).forEach((o) => {
+                o.dataset.detail = `Stock ${fmtQte.format(disponible(o.value))} ${minuscule(o.dataset.unite)} · ${o.dataset.info}`;
+                if (liste && liste.options[o.value]) liste.options[o.value].detail = o.dataset.detail;
+            });
+            if (liste) liste.clearCache();
+        });
+    }
 
     /** Redonne a chaque champ le nom attendu par Spring : lignes[i].quantite, etc. */
     function renumeroter() {
@@ -55,14 +72,13 @@
     function recalculer() {
         let totalHt = 0, controle = false;
         const demandes = {};   // article -> quantite demandee en unites de stock
-        const stocks = {};     // article -> stock disponible
         corps.querySelectorAll('tr.ligne').forEach((tr) => {
             const option = tr.querySelector('.champ-article').selectedOptions[0];
             const choisi = option && option.value;
             const paquet = majUnite(tr, option);
             const contenance = paquet ? decimal(option.dataset.contenance) : 1;
             const prix = !choisi ? null : decimal(paquet ? option.dataset.prixPaquet : option.dataset.prix);
-            const stock = choisi ? (decimal(option.dataset.stock) ?? 0) : null;
+            const stock = choisi ? disponible(option.value) : null;
             const champQte = tr.querySelector('.champ-quantite');
             const qte = nombre(champQte);
             champQte.step = paquet ? '1' : '0.001';
@@ -98,12 +114,11 @@
             controle = controle || remise > remiseMax;
             if (choisi) {
                 demandes[option.value] = (demandes[option.value] || 0) + qte * contenance;
-                stocks[option.value] = stock;
             }
         });
 
         // stock : pieces et paquets d'un meme article sont cumules
-        const enManque = new Set(Object.keys(demandes).filter((id) => demandes[id] > stocks[id] + 1e-9));
+        const enManque = new Set(Object.keys(demandes).filter((id) => demandes[id] > disponible(id) + 1e-9));
         corps.querySelectorAll('tr.ligne').forEach((tr) => {
             const option = tr.querySelector('.champ-article').selectedOptions[0];
             const manque = option && enManque.has(option.value);
@@ -144,8 +159,10 @@
         form.querySelectorAll('.champ-unite:disabled').forEach((s) => { s.disabled = false; });
     });
 
+    entrepot.addEventListener('change', () => { majDetails(); recalculer(); });
     corps.addEventListener('input', recalculer);
     corps.addEventListener('change', recalculer);
     renumeroter();
+    majDetails();
     recalculer();
 })();

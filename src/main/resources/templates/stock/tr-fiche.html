@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="fr"
+      xmlns:th="http://www.thymeleaf.org"
+      xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      xmlns:sec="http://www.thymeleaf.org/extras/spring-security"
+      layout:decorate="~{layout}">
+<head>
+    <title th:text="${transfert.numero}">Transfert</title>
+</head>
+<body>
+<h1 layout:fragment="titre-page" class="h5 mb-0">
+    <a th:href="@{/stock/transferts}" class="text-decoration-none text-muted">Transferts</a>
+    <i class="bi bi-chevron-right small text-muted"></i>
+    <span th:text="${transfert.numero}">TR</span>
+</h1>
+
+<main layout:fragment="content" th:with="t=${transfert}">
+    <div th:replace="~{fragments/commun :: alertes}"></div>
+
+    <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
+        <div>
+            <h2 class="h4 mb-1" th:text="${t.numero}">TR</h2>
+            <div class="text-muted small">
+                <strong th:text="${t.source.nom}">Dépôt</strong> <i class="bi bi-arrow-right"></i>
+                <strong th:text="${t.destination.nom}">Magasin</strong>
+                · <span th:text="${#temporals.format(t.dateTransfert, 'dd/MM/yyyy')}">date</span>
+                · saisi par <span th:text="${t.saisiPar.nomComplet}">Nom</span>
+                le <span th:text="${#temporals.format(t.dateCreation, 'dd/MM/yyyy à HH:mm')}">date</span>
+            </div>
+        </div>
+        <a sec:authorize="hasAnyRole('ADMIN','GESTIONNAIRE_STOCK')" class="btn btn-outline-secondary"
+           th:if="${t.source.actif and t.destination.actif}"
+           th:href="@{/stock/transferts/nouveau(source=${t.destination.id},destination=${t.source.id})}">
+            <i class="bi bi-arrow-left-right"></i> Transfert en sens inverse</a>
+    </div>
+
+    <p class="small" th:if="${t.observations}"><i class="bi bi-chat-left-text text-muted"></i> <span th:text="${t.observations}">obs</span></p>
+
+    <div class="card border-0 shadow-sm">
+        <div class="table-responsive">
+            <table class="table align-middle mb-0">
+                <thead class="table-light">
+                <tr><th>Article</th><th class="text-end">Quantité déplacée</th></tr>
+                </thead>
+                <tbody>
+                <tr th:each="l : ${t.lignes}">
+                    <td><a th:href="@{/stock/articles/{id}(id=${l.article.id})}" class="text-decoration-none"><code th:text="${l.article.reference}">ART</code></a>
+                        <span th:text="${l.article.designation}">Désignation</span></td>
+                    <td class="text-end text-nowrap"><span class="fw-semibold" th:text="${@nombres.qte(l.quantite)}">10</span>
+                        <small class="text-muted" th:text="${l.article.unite.libelle}">Pièce</small></td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</main>
+</body>
+</html>
