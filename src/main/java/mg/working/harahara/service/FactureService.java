@@ -1,49 +1,42 @@
 package mg.working.harahara.service;
 
-import com.lowagie.text.Chunk;
 import com.lowagie.text.Document;
 import com.lowagie.text.DocumentException;
-import com.lowagie.text.Element;
-import com.lowagie.text.Font;
-import com.lowagie.text.PageSize;
-import com.lowagie.text.Paragraph;
-import com.lowagie.text.Phrase;
-import com.lowagie.text.Rectangle;
-import com.lowagie.text.pdf.PdfPCell;
 import com.lowagie.text.pdf.PdfPTable;
-import com.lowagie.text.pdf.PdfWriter;
 import lombok.RequiredArgsConstructor;
-import mg.working.harahara.entity.Client;
+import mg.working.harahara.entity.Avoir;
+import mg.working.harahara.entity.LigneAvoir;
 import mg.working.harahara.entity.LigneVente;
+import mg.working.harahara.entity.Paiement;
 import mg.working.harahara.entity.Parametre;
 import mg.working.harahara.entity.StatutVente;
-import mg.working.harahara.entity.TypeClient;
 import mg.working.harahara.entity.Vente;
 import mg.working.harahara.exception.RegleMetierException;
+import mg.working.harahara.service.DocumentPdf.Colonne;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.awt.Color;
-import java.io.ByteArrayOutputStream;
 import java.math.BigDecimal;
-import java.text.DecimalFormat;
-import java.text.DecimalFormatSymbols;
+import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
-import java.util.Locale;
 
-/** Generation de la facture PDF (OpenPDF) d'une vente validee. */
+/**
+ * Documents PDF (OpenPDF) remis au client : facture d'une vente validee, avoir, recu de paiement.
+ * La mise en page commune est dans DocumentPdf.
+ */
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class FactureService {
 
-    private static final Color GRIS = new Color(100, 116, 139);
-    private static final Color FOND_ENTETE = new Color(30, 41, 59);
-    private static final Color FOND_CLAIR = new Color(241, 245, 249);
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd/MM/yyyy");
 
     private final VenteService venteService;
+    private final AvoirService avoirService;
+    private final PaiementService paiementService;
     private final ParametreService parametreService;
+
+    // ===================== Facture =====================
 
     public byte[] genererPdf(Long venteId) {
         Vente vente = venteService.trouverAvecDetails(venteId);
@@ -52,209 +45,149 @@ public class FactureService {
         }
         Parametre societe = parametreService.obtenir();
 
-        ByteArrayOutputStream sortie = new ByteArrayOutputStream();
-        Document doc = new Document(PageSize.A4, 40, 40, 40, 40);
-        try {
-            PdfWriter.getInstance(doc, sortie);
-            doc.addTitle("Facture " + vente.getNumero());
-            doc.open();
-            entete(doc, societe, vente);
+        return DocumentPdf.generer("Facture " + vente.getNumero(), doc -> {
+            DocumentPdf.entete(doc, societe, "FACTURE",
+                    "N° " + vente.getNumero() + "   du " + vente.getDateVente().format(DATE),
+                    "Facturé à", vente.getClient());
             doc.add(lignes(vente));
             doc.add(totaux(vente));
-            piedDePage(doc, societe, vente);
-            doc.close();
-        } catch (DocumentException e) {
-            throw new IllegalStateException("Impossible de générer la facture " + vente.getNumero(), e);
-        }
-        return sortie.toByteArray();
-    }
-
-    // ===================== Blocs =====================
-
-    private void entete(Document doc, Parametre s, Vente v) throws DocumentException {
-        PdfPTable t = new PdfPTable(new float[]{55, 45});
-        t.setWidthPercentage(100);
-
-        // Societe
-        PdfPCell gauche = cellule();
-        gauche.addElement(new Paragraph(s.getRaisonSociale(), police(16, Font.BOLD, FOND_ENTETE)));
-        ajouterSi(gauche, s.getAdresse());
-        ajouterSi(gauche, joindre(s.getTelephone(), s.getEmail()));
-        ajouterSi(gauche, joindre(prefixe("NIF ", s.getNif()), prefixe("STAT ", s.getStat())));
-        ajouterSi(gauche, prefixe("RCS ", s.getRcs()));
-        t.addCell(gauche);
-
-        // Titre + client
-        PdfPCell droite = cellule();
-        Paragraph titre = new Paragraph("FACTURE", police(20, Font.BOLD, FOND_ENTETE));
-        titre.setAlignment(Element.ALIGN_RIGHT);
-        droite.addElement(titre);
-        Paragraph num = new Paragraph("N° " + v.getNumero() + "   du " + v.getDateVente().format(DATE), police(10, Font.BOLD, null));
-        num.setAlignment(Element.ALIGN_RIGHT);
-        droite.addElement(num);
-        t.addCell(droite);
-        doc.add(t);
-
-        PdfPTable cadre = new PdfPTable(new float[]{55, 45});
-        cadre.setWidthPercentage(100);
-        cadre.setSpacingBefore(14);
-        cadre.addCell(cellule());
-        PdfPCell client = new PdfPCell();
-        client.setBorderColor(GRIS);
-        client.setPadding(8);
-        Client c = v.getClient();
-        client.addElement(new Paragraph("Facturé à", police(8, Font.NORMAL, GRIS)));
-        client.addElement(new Paragraph(c.getNom(), police(11, Font.BOLD, null)));
-        ajouterSi(client, c.getAdresse());
-        ajouterSi(client, c.getTelephone());
-        if (c.getType() == TypeClient.PROFESSIONNEL) {
-            ajouterSi(client, joindre(prefixe("NIF ", c.getNif()), prefixe("STAT ", c.getStat())));
-        }
-        cadre.addCell(client);
-        doc.add(cadre);
+            DocumentPdf.montantEnLettres(doc, "Arrêtée la présente facture à la somme de : ", vente.getTotalTtc());
+            DocumentPdf.paragraphe(doc, "Vendeur : " + vente.getVendeur().getNomComplet(), 8, DocumentPdf.GRIS, 10);
+            DocumentPdf.mentions(doc, societe.getMentionsFacture());
+        });
     }
 
     private PdfPTable lignes(Vente v) {
-        PdfPTable t = new PdfPTable(new float[]{12, 30, 9, 14, 13, 8, 14});
-        t.setWidthPercentage(100);
-        t.setSpacingBefore(16);
-        t.setHeaderRows(1);
         String ht = v.isTvaApplicable() ? " HT" : "";
-        for (String titre : new String[]{"Réf.", "Désignation", "Qté", "Unité", "P.U." + ht, "Remise", "Montant" + ht}) {
-            PdfPCell h = new PdfPCell(new Phrase(titre, police(9, Font.BOLD, Color.WHITE)));
-            h.setBackgroundColor(FOND_ENTETE);
-            h.setPadding(5);
-            h.setBorderColor(FOND_ENTETE);
-            h.setHorizontalAlignment(titre.startsWith("Réf") || titre.startsWith("Dés") || titre.startsWith("Uni") ? Element.ALIGN_LEFT : Element.ALIGN_RIGHT);
-            t.addCell(h);
-        }
-        boolean pair = false;
+        PdfPTable t = DocumentPdf.tableau(
+                new Colonne("Réf.", 12, false), new Colonne("Désignation", 30, false),
+                new Colonne("Qté", 9, true), new Colonne("Unité", 14, false),
+                new Colonne("P.U." + ht, 13, true), new Colonne("Remise", 8, true),
+                new Colonne("Montant" + ht, 14, true));
+        boolean grise = false;
         for (LigneVente l : v.getLignes()) {
-            Color fond = pair ? FOND_CLAIR : Color.WHITE;
-            t.addCell(texte(l.getArticle().getReference(), fond, Element.ALIGN_LEFT));
-            t.addCell(texte(l.getArticle().getDesignation(), fond, Element.ALIGN_LEFT));
-            t.addCell(texte(l.getQuantite().stripTrailingZeros().toPlainString(), fond, Element.ALIGN_RIGHT));
-            t.addCell(texte(unite(l), fond, Element.ALIGN_LEFT));
-            t.addCell(texte(ariary(l.getPrixCatalogueHt()), fond, Element.ALIGN_RIGHT));
-            t.addCell(texte(l.getRemisePct().signum() == 0 ? "—" : l.getRemisePct().stripTrailingZeros().toPlainString() + " %",
-                    fond, Element.ALIGN_RIGHT));
-            t.addCell(texte(ariary(l.getMontantHt()), fond, Element.ALIGN_RIGHT));
-            pair = !pair;
+            DocumentPdf.texte(t, l.getArticle().getReference(), grise);
+            DocumentPdf.texte(t, l.getArticle().getDesignation(), grise);
+            DocumentPdf.nombre(t, quantite(l.getQuantite()), grise);
+            DocumentPdf.texte(t, unite(l), grise);
+            DocumentPdf.nombre(t, DocumentPdf.ariary(l.getPrixCatalogueHt()), grise);
+            DocumentPdf.nombre(t, l.getRemisePct().signum() == 0 ? "—" : quantite(l.getRemisePct()) + " %", grise);
+            DocumentPdf.nombre(t, DocumentPdf.ariary(l.getMontantHt()), grise);
+            grise = !grise;
         }
         return t;
     }
 
     private PdfPTable totaux(Vente v) {
-        PdfPTable t = new PdfPTable(new float[]{60, 22, 18});
-        t.setWidthPercentage(100);
-        t.setSpacingBefore(8);
-        boolean tva = v.isTvaApplicable();
+        PdfPTable t = DocumentPdf.totaux();
         if (v.getTotalRemise().signum() > 0) {
-            ligneTotal(t, tva ? "Total brut HT" : "Total brut", v.getTotalBrutHt(), false);
-            ligneTotal(t, "Remises", v.getTotalRemise().negate(), false);
+            DocumentPdf.ligneTotal(t, v.isTvaApplicable() ? "Total brut HT" : "Total brut", v.getTotalBrutHt(), false);
+            DocumentPdf.ligneTotal(t, "Remises", v.getTotalRemise().negate(), false);
         }
-        if (tva) {
-            ligneTotal(t, "Total HT", v.getTotalHt(), false);
-            ligneTotal(t, "TVA " + v.getTauxTva().stripTrailingZeros().toPlainString() + " %", v.getTotalTva(), false);
-            ligneTotal(t, "Total TTC (Ariary)", v.getTotalTtc(), true);
-        } else {
-            // TVA 0 % : entreprise non assujettie, ni TVA ni mention HT / TTC sur la facture
-            ligneTotal(t, "Total (Ariary)", v.getTotalTtc(), true);
+        totauxTva(t, v.getTauxTva(), v.getTotalHt(), v.getTotalTva(), v.getTotalTtc());
+        return t;
+    }
+
+    // ===================== Avoir =====================
+
+    public byte[] genererAvoir(Long avoirId) {
+        Avoir avoir = avoirService.trouver(avoirId);
+        Vente vente = avoir.getVente();
+        Parametre societe = parametreService.obtenir();
+
+        return DocumentPdf.generer("Avoir " + avoir.getNumero(), doc -> {
+            DocumentPdf.entete(doc, societe, "AVOIR",
+                    "N° " + avoir.getNumero() + "   du " + avoir.getDateAvoir().format(DATE),
+                    "Client", vente.getClient());
+            DocumentPdf.paragraphe(doc, "Avoir sur la facture N° " + vente.getNumero()
+                    + " du " + vente.getDateVente().format(DATE), 10, null, 14);
+            DocumentPdf.paragraphe(doc, "Motif : " + avoir.getMotif(), 9, null, 4);
+            doc.add(lignes(avoir));
+            PdfPTable totaux = DocumentPdf.totaux();
+            totauxTva(totaux, avoir.getTauxTva(), avoir.getTotalHt(), avoir.getTotalTva(), avoir.getTotalTtc());
+            doc.add(totaux);
+            DocumentPdf.montantEnLettres(doc, "Arrêté le présent avoir à la somme de : ", avoir.getTotalTtc());
+            DocumentPdf.paragraphe(doc, "Émis par : " + avoir.getSaisiPar().getNomComplet(), 8, DocumentPdf.GRIS, 10);
+        });
+    }
+
+    /** Quantites dans l'unite facturee, au prix net de la facture (remise deja deduite). */
+    private PdfPTable lignes(Avoir a) {
+        String ht = a.getTauxTva().signum() > 0 ? " HT" : "";
+        PdfPTable t = DocumentPdf.tableau(
+                new Colonne("Réf.", 12, false), new Colonne("Désignation", 34, false),
+                new Colonne("Qté", 9, true), new Colonne("Unité", 15, false),
+                new Colonne("P.U. net" + ht, 15, true), new Colonne("Montant" + ht, 15, true));
+        boolean grise = false;
+        for (LigneAvoir la : a.getLignes()) {
+            LigneVente l = la.getLigneVente();
+            DocumentPdf.texte(t, l.getArticle().getReference(), grise);
+            DocumentPdf.texte(t, l.getArticle().getDesignation(), grise);
+            DocumentPdf.nombre(t, quantite(la.getQuantite()), grise);
+            DocumentPdf.texte(t, unite(l), grise);
+            DocumentPdf.nombre(t, DocumentPdf.ariary(l.getPrixUnitaireHt()), grise);
+            DocumentPdf.nombre(t, DocumentPdf.ariary(la.getMontantHt()), grise);
+            grise = !grise;
         }
         return t;
     }
 
-    private void piedDePage(Document doc, Parametre s, Vente v) throws DocumentException {
-        Paragraph lettres = new Paragraph();
-        lettres.setSpacingBefore(14);
-        lettres.add(new Chunk("Arrêtée la présente facture à la somme de : ", police(9, Font.NORMAL, null)));
-        String montant = MontantEnLettres.ecrire(v.getTotalTtc());
-        lettres.add(new Chunk(Character.toUpperCase(montant.charAt(0)) + montant.substring(1) + " Ariary",
-                police(9, Font.BOLD, null)));
-        doc.add(lettres);
+    // ===================== Recu de paiement =====================
 
-        Paragraph vendeur = new Paragraph("Vendeur : " + v.getVendeur().getNomComplet(), police(8, Font.NORMAL, GRIS));
-        vendeur.setSpacingBefore(10);
-        doc.add(vendeur);
-
-        if (s.getMentionsFacture() != null) {
-            Paragraph mentions = new Paragraph(s.getMentionsFacture(), police(8, Font.ITALIC, GRIS));
-            mentions.setSpacingBefore(20);
-            mentions.setAlignment(Element.ALIGN_CENTER);
-            doc.add(mentions);
+    /** Recu d'un paiement non annule. Pas de numero propre : il se refere a la facture. */
+    public byte[] genererRecu(Long paiementId) {
+        Paiement paiement = paiementService.trouver(paiementId);
+        if (paiement.isAnnule()) {
+            throw new RegleMetierException("Ce paiement est annulé : il n'a pas de reçu.");
         }
+        Vente vente = paiement.getVente();
+        Parametre societe = parametreService.obtenir();
+
+        return DocumentPdf.generer("Reçu de paiement " + vente.getNumero(), doc -> {
+            DocumentPdf.entete(doc, societe, "REÇU DE PAIEMENT", "Facture N° " + vente.getNumero(),
+                    "Reçu de", vente.getClient());
+            detail(doc, paiement);
+            PdfPTable totaux = DocumentPdf.totaux(30);
+            DocumentPdf.ligneTotal(totaux, "Montant reçu (Ariary)", paiement.getMontant(), true);
+            // etat du jour : d'autres paiements ou avoirs ont pu suivre celui-ci
+            DocumentPdf.ligneTotal(totaux, "Reste à payer au " + LocalDate.now().format(DATE), vente.getResteAPayer(), false);
+            doc.add(totaux);
+            DocumentPdf.montantEnLettres(doc, "Reçu la somme de : ", paiement.getMontant());
+            DocumentPdf.paragraphe(doc, "Encaissé par : " + paiement.getSaisiPar().getNomComplet(), 8, DocumentPdf.GRIS, 10);
+        });
+    }
+
+    private void detail(Document doc, Paiement p) throws DocumentException {
+        PdfPTable t = DocumentPdf.tableau(
+                new Colonne("Date", 18, false), new Colonne("Mode de paiement", 30, false),
+                new Colonne("Référence", 32, false), new Colonne("Montant", 20, true));
+        DocumentPdf.texte(t, p.getDatePaiement().format(DATE), false);
+        DocumentPdf.texte(t, p.getMode().getLibelle(), false);
+        DocumentPdf.texte(t, p.getReference() == null ? "—" : p.getReference(), false);
+        DocumentPdf.nombre(t, DocumentPdf.ariary(p.getMontant()), false);
+        doc.add(t);
     }
 
     // ===================== Outils =====================
 
+    private static void totauxTva(PdfPTable t, BigDecimal taux, BigDecimal ht, BigDecimal tva, BigDecimal ttc) {
+        if (taux != null && taux.signum() > 0) {
+            DocumentPdf.ligneTotal(t, "Total HT", ht, false);
+            DocumentPdf.ligneTotal(t, "TVA " + quantite(taux) + " %", tva, false);
+            DocumentPdf.ligneTotal(t, "Total TTC (Ariary)", ttc, true);
+        } else {
+            // TVA 0 % : entreprise non assujettie, ni TVA ni mention HT / TTC sur le document
+            DocumentPdf.ligneTotal(t, "Total (Ariary)", ttc, true);
+        }
+    }
+
     /** « Pièce », ou « Paquet de 100 » pour une ligne vendue au conditionnement. */
     private static String unite(LigneVente l) {
         String libelle = l.getUniteVente().getLibelle();
-        return l.isConditionnee()
-                ? libelle + " de " + l.getQuantiteParUnite().stripTrailingZeros().toPlainString()
-                : libelle;
+        return l.isConditionnee() ? libelle + " de " + quantite(l.getQuantiteParUnite()) : libelle;
     }
 
-    private void ligneTotal(PdfPTable t, String libelle, BigDecimal montant, boolean principal) {
-        t.addCell(cellule());
-        Font f = police(principal ? 11 : 9, principal ? Font.BOLD : Font.NORMAL, principal ? Color.WHITE : null);
-        PdfPCell l = new PdfPCell(new Phrase(libelle, f));
-        PdfPCell m = new PdfPCell(new Phrase(ariary(montant), f));
-        for (PdfPCell c : new PdfPCell[]{l, m}) {
-            c.setBorder(Rectangle.NO_BORDER);
-            c.setPadding(4);
-            if (principal) {
-                c.setBackgroundColor(FOND_ENTETE);
-            }
-        }
-        m.setHorizontalAlignment(Element.ALIGN_RIGHT);
-        t.addCell(l);
-        t.addCell(m);
-    }
-
-    private PdfPCell texte(String valeur, Color fond, int alignement) {
-        PdfPCell c = new PdfPCell(new Phrase(valeur, police(9, Font.NORMAL, null)));
-        c.setBackgroundColor(fond);
-        c.setBorderColor(FOND_CLAIR);
-        c.setPadding(5);
-        c.setHorizontalAlignment(alignement);
-        return c;
-    }
-
-    private PdfPCell cellule() {
-        PdfPCell c = new PdfPCell();
-        c.setBorder(Rectangle.NO_BORDER);
-        return c;
-    }
-
-    private void ajouterSi(PdfPCell cellule, String texte) {
-        if (texte != null && !texte.isBlank()) {
-            cellule.addElement(new Paragraph(texte, police(9, Font.NORMAL, null)));
-        }
-    }
-
-    private static Font police(float taille, int style, Color couleur) {
-        Font f = new Font(Font.HELVETICA, taille, style);
-        if (couleur != null) {
-            f.setColor(couleur);
-        }
-        return f;
-    }
-
-    private static String joindre(String a, String b) {
-        if (a == null) return b;
-        if (b == null) return a;
-        return a + "  ·  " + b;
-    }
-
-    private static String prefixe(String prefixe, String valeur) {
-        return valeur == null ? null : prefixe + valeur;
-    }
-
-    /** 1234567 -> « 1 234 567,00 » (Ariary, 2 decimales). */
-    private static String ariary(BigDecimal montant) {
-        DecimalFormatSymbols symboles = new DecimalFormatSymbols(Locale.FRANCE);
-        symboles.setGroupingSeparator(' ');
-        return new DecimalFormat("#,##0.00", symboles).format(montant.setScale(2, java.math.RoundingMode.HALF_UP));
+    private static String quantite(BigDecimal valeur) {
+        return valeur.stripTrailingZeros().toPlainString();
     }
 }

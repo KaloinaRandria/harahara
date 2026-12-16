@@ -45,7 +45,7 @@
                 <form th:action="@{/ventes/{id}/valider(id=${v.id})}" method="post"
                       data-confirmation-titre="Valider la vente"
                       th:attr="data-confirmation=${motifsControle.empty}
-                        ? 'La facture va être émise avec un numéro définitif et les articles vont sortir du stock. Une facture ne peut plus être modifiée.'
+                        ? 'La facture va être émise avec un numéro définitif et les articles vont sortir du stock. Une facture ne peut plus être modifiée.' + (${v.client.creditAutorise} ? '' : ' Client au comptant : encaissez le paiement aussitôt après.')
                         : 'Cette vente dépasse les règles (remise, prix ou plafond de crédit) : elle sera envoyée en contrôle à un CHECKER avant facturation.'"
                       data-confirmation-bouton="Valider la vente" data-confirmation-style="success">
                     <button type="submit" class="btn btn-success"><i class="bi bi-check2-circle"></i> Valider la vente</button>
@@ -67,6 +67,10 @@
     <div th:if="${v.statut.name() == 'BROUILLON' and !motifsControle.empty}" class="alert alert-warning small">
         <i class="bi bi-shield-exclamation"></i> <strong>À la validation, cette vente sera envoyée en contrôle :</strong>
         <ul class="mb-0 mt-1"><li th:each="m : ${motifsControle}" th:text="${m}">motif</li></ul>
+    </div>
+    <div th:if="${v.comptantImpaye}" class="alert alert-warning small">
+        <i class="bi bi-cash-coin"></i> <strong>Client au comptant :</strong>
+        <span th:text="${#numbers.formatDecimal(v.resteAPayer, 1, 'WHITESPACE', 2, 'COMMA')} + ' MGA'">0</span> restent à encaisser sur cette facture.
     </div>
     <div th:if="${v.statut.name() == 'BROUILLON' and v.commentaireControle != null}" class="alert alert-danger small">
         <strong><i class="bi bi-x-octagon"></i> Refusée par <span th:text="${v.controleur?.nomComplet}">X</span> :</strong>
@@ -193,9 +197,13 @@
                               th:text="${v.statutPaiement.libelle}">Statut</span>
                     </h3>
                     <div class="d-flex gap-2">
-                        <a th:if="${v.creditable}" sec:authorize="hasAnyRole('ADMIN','CHECKER')"
+                        <a th:if="${v.creditable and (!auteur or #authorization.expression('hasRole(''ADMIN'')'))}" sec:authorize="hasAnyRole('ADMIN','CHECKER')"
                            th:href="@{/ventes/{id}/avoirs/nouveau(id=${v.id})}" class="btn btn-sm btn-outline-danger">
                             <i class="bi bi-arrow-counterclockwise"></i> Créer un avoir</a>
+                        <button th:if="${v.tropPercu.signum() > 0}" sec:authorize="hasAnyRole('ADMIN','CHECKER')"
+                                type="button" class="btn btn-sm btn-warning"
+                                data-bs-toggle="modal" data-bs-target="#modal-remboursement" data-sans-loader>
+                            <i class="bi bi-cash-stack"></i> Rembourser</button>
                         <button th:if="${v.resteAPayer.signum() > 0}" type="button" class="btn btn-sm btn-success"
                                 data-bs-toggle="modal" data-bs-target="#modal-paiement" data-sans-loader>
                             <i class="bi bi-cash-coin"></i> Enregistrer un paiement</button>
@@ -214,7 +222,9 @@
                     </div>
                     <div class="col-6 col-md-3">
                         <div class="small text-muted">Encaissé</div>
-                        <div class="fw-semibold text-success" th:text="${#numbers.formatDecimal(v.montantPaye, 1, 'WHITESPACE', 2, 'COMMA')}">0</div>
+                        <div class="fw-semibold text-success" th:text="${#numbers.formatDecimal(v.encaisseNet, 1, 'WHITESPACE', 2, 'COMMA')}">0</div>
+                        <div th:if="${v.montantRembourse.signum() > 0}" class="small text-muted"
+                             th:text="'après ' + ${#numbers.formatDecimal(v.montantRembourse, 1, 'WHITESPACE', 2, 'COMMA')} + ' remboursés'">remboursé</div>
                     </div>
                     <div class="col-6 col-md-3">
                         <div class="small text-muted">Reste à payer</div>
@@ -237,16 +247,37 @@
                         <tr th:each="p : ${paiements}" th:classappend="${p.annule} ? 'text-muted text-decoration-line-through'">
                             <td th:text="${#temporals.format(p.datePaiement, 'dd/MM/yyyy')}">date</td>
                             <td><i class="bi" th:classappend="${p.mode.icone}"></i> <span th:text="${p.mode.libelle}">Mode</span></td>
-                            <td class="small" th:text="${p.reference}">ref</td>
+                            <td class="small text-break" th:text="${p.reference}">ref</td>
                             <td class="small" th:text="${p.saisiPar.nomComplet}">Nom</td>
                             <td class="text-end fw-semibold" th:text="${#numbers.formatDecimal(p.montant, 1, 'WHITESPACE', 2, 'COMMA')}">0</td>
-                            <td class="text-end">
+                            <td class="text-end text-nowrap">
                                 <span th:if="${p.annule}" class="badge text-bg-secondary"
                                       th:title="${p.motifAnnulation} + ' (' + ${p.annulePar.nomComplet} + ')'">Annulé</span>
+                                <a th:unless="${p.annule}" th:href="@{/ventes/paiements/{pid}/recu.pdf(pid=${p.id})}" target="_blank"
+                                   class="btn btn-sm btn-outline-secondary" title="Reçu de paiement (PDF)" data-sans-loader>
+                                    <i class="bi bi-file-earmark-pdf"></i></a>
                                 <button th:unless="${p.annule}" sec:authorize="hasRole('ADMIN')" type="button"
                                         class="btn btn-sm btn-outline-danger" title="Annuler ce paiement" data-sans-loader
-                                        data-bs-toggle="modal" data-bs-target="#modal-annulation-paiement"
+                                        data-bs-toggle="modal" data-bs-target="#modal-annulation-paiement" data-objet="paiement"
                                         th:attr="data-action=@{/ventes/paiements/{pid}/annuler(pid=${p.id})}">
+                                    <i class="bi bi-x-lg"></i></button>
+                            </td>
+                        </tr>
+                        <tr th:each="r : ${remboursements}" th:classappend="${r.annule} ? 'text-muted text-decoration-line-through'">
+                            <td th:text="${#temporals.format(r.dateRemboursement, 'dd/MM/yyyy')}">date</td>
+                            <td><i class="bi" th:classappend="${r.mode.icone}"></i> <span th:text="${r.mode.libelle}">Mode</span>
+                                <span class="badge text-bg-warning ms-1">Remboursement</span></td>
+                            <td class="small text-break" th:text="${r.reference}">ref</td>
+                            <td class="small" th:text="${r.saisiPar.nomComplet}">Nom</td>
+                            <td class="text-end fw-semibold" th:classappend="${!r.annule} ? 'text-danger'"
+                                th:text="'− ' + ${#numbers.formatDecimal(r.montant, 1, 'WHITESPACE', 2, 'COMMA')}">0</td>
+                            <td class="text-end">
+                                <span th:if="${r.annule}" class="badge text-bg-secondary"
+                                      th:title="${r.motifAnnulation} + ' (' + ${r.annulePar.nomComplet} + ')'">Annulé</span>
+                                <button th:unless="${r.annule}" sec:authorize="hasRole('ADMIN')" type="button"
+                                        class="btn btn-sm btn-outline-danger" title="Annuler ce remboursement" data-sans-loader
+                                        data-bs-toggle="modal" data-bs-target="#modal-annulation-paiement" data-objet="remboursement"
+                                        th:attr="data-action=@{/ventes/remboursements/{rid}/annuler(rid=${r.id})}">
                                     <i class="bi bi-x-lg"></i></button>
                             </td>
                         </tr>
@@ -318,7 +349,7 @@
                                 </select>
                             </div>
                             <div class="col-6">
-                                <label for="reference" class="form-label">Référence <span class="text-danger" id="reference-requise">*</span></label>
+                                <label for="reference" class="form-label">Référence <span class="text-danger" data-reference-requise>*</span></label>
                                 <input type="text" id="reference" name="reference" class="form-control" maxlength="100"
                                        placeholder="N° de transaction">
                             </div>
@@ -333,46 +364,96 @@
             </div>
         </div>
 
-        <!-- Fenetre : annuler un paiement (ADMIN) -->
+        <!-- Fenetre : rembourser le trop-percu (CHECKER / ADMIN) -->
+        <div class="modal fade" id="modal-remboursement" tabindex="-1" aria-labelledby="titre-remboursement" aria-hidden="true"
+             th:if="${v.tropPercu.signum() > 0}" sec:authorize="hasAnyRole('ADMIN','CHECKER')">
+            <div class="modal-dialog modal-dialog-centered">
+                <form class="modal-content border-0 shadow" th:action="@{/ventes/{id}/remboursements(id=${v.id})}" method="post">
+                    <div class="modal-header border-0 pb-0">
+                        <h5 class="modal-title" id="titre-remboursement"><i class="bi bi-cash-stack text-warning"></i> Rembourser le client</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fermer"></button>
+                    </div>
+                    <div class="modal-body">
+                        <p class="small text-muted">Trop-perçu :
+                            <strong th:text="${#numbers.formatDecimal(v.tropPercu, 1, 'WHITESPACE', 2, 'COMMA')} + ' MGA'">0</strong></p>
+                        <div class="row g-3">
+                            <div class="col-6">
+                                <label for="montant-remboursement" class="form-label">Montant (MGA) <span class="text-danger">*</span></label>
+                                <input type="number" id="montant-remboursement" name="montant" class="form-control text-end" min="1" step="1"
+                                       th:max="${v.tropPercu}" th:value="${v.tropPercu.setScale(0)}" required>
+                            </div>
+                            <div class="col-6">
+                                <label for="date-remboursement" class="form-label">Date <span class="text-danger">*</span></label>
+                                <input type="date" id="date-remboursement" name="date" class="form-control" th:value="${aujourdhui}"
+                                       th:min="${v.dateVente}" th:max="${aujourdhui}" required>
+                            </div>
+                            <div class="col-6">
+                                <label for="mode-remboursement" class="form-label">Mode <span class="text-danger">*</span></label>
+                                <select id="mode-remboursement" name="mode" class="form-select" required>
+                                    <option th:each="m : ${modes}" th:value="${m.id}" th:text="${m.libelle}"
+                                            th:data-reference-obligatoire="${m.referenceObligatoire}">Mode</option>
+                                </select>
+                            </div>
+                            <div class="col-6">
+                                <label for="reference-remboursement" class="form-label">Référence <span class="text-danger" data-reference-requise>*</span></label>
+                                <input type="text" id="reference-remboursement" name="reference" class="form-control" maxlength="100"
+                                       placeholder="N° de transaction">
+                            </div>
+                        </div>
+                        <div class="form-text">Référence obligatoire selon le mode (mobile money, chèque, virement) : elle sert au rapprochement. Le stock et la marge ne changent pas</div>
+                    </div>
+                    <div class="modal-footer border-0 pt-0">
+                        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Annuler</button>
+                        <button type="submit" class="btn btn-warning">Enregistrer le remboursement</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <!-- Fenetre : annuler un paiement ou un remboursement (ADMIN) -->
         <div class="modal fade" id="modal-annulation-paiement" tabindex="-1" aria-labelledby="titre-annulation" aria-hidden="true"
              sec:authorize="hasRole('ADMIN')">
             <div class="modal-dialog modal-dialog-centered">
                 <form class="modal-content border-0 shadow" method="post" th:action="@{/ventes}">
                     <div class="modal-header border-0 pb-0">
-                        <h5 class="modal-title" id="titre-annulation"><i class="bi bi-x-octagon text-danger"></i> Annuler le paiement</h5>
+                        <h5 class="modal-title" id="titre-annulation"><i class="bi bi-x-octagon text-danger"></i> Annuler le <span data-objet-annule>paiement</span></h5>
                         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fermer"></button>
                     </div>
                     <div class="modal-body">
-                        <p class="text-body-secondary small">Le paiement restera visible (barré) et le reste à payer sera recalculé.</p>
+                        <p class="text-body-secondary small">Le <span data-objet-annule>paiement</span> restera visible (barré) et le solde de la facture sera recalculé.</p>
                         <label for="motif-annulation" class="form-label">Motif <span class="text-danger">*</span></label>
                         <input type="text" id="motif-annulation" name="motif" class="form-control" maxlength="255" required
                                placeholder="ex. Chèque rejeté, erreur de montant">
                     </div>
                     <div class="modal-footer border-0 pt-0">
                         <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Fermer</button>
-                        <button type="submit" class="btn btn-danger">Annuler le paiement</button>
+                        <button type="submit" class="btn btn-danger"><span>Annuler le <span data-objet-annule>paiement</span></span></button>
                     </div>
                 </form>
             </div>
         </div>
         <script>
             (() => {
-                // la fenetre d'annulation recoit l'adresse du paiement clique
+                // la fenetre d'annulation recoit l'adresse du paiement ou du remboursement clique
                 document.getElementById('modal-annulation-paiement')?.addEventListener('show.bs.modal', (e) => {
                     e.target.querySelector('form').action = e.relatedTarget.dataset.action;
+                    e.target.querySelectorAll('[data-objet-annule]').forEach((s) => s.textContent = e.relatedTarget.dataset.objet);
                 });
                 // reference obligatoire selon le mode choisi (drapeau du referentiel)
-                const mode = document.getElementById('mode');
-                const reference = document.getElementById('reference');
-                const marque = document.getElementById('reference-requise');
-                if (!mode) return;
-                const maj = () => {
-                    const requise = mode.selectedOptions[0]?.dataset.referenceObligatoire === 'true';
-                    reference.required = requise;
-                    marque.classList.toggle('d-none', !requise);
-                };
-                mode.addEventListener('change', maj);
-                maj();
+                ['modal-paiement', 'modal-remboursement'].forEach((id) => {
+                    const fenetre = document.getElementById(id);
+                    if (!fenetre) return;
+                    const mode = fenetre.querySelector('[name=mode]');
+                    const reference = fenetre.querySelector('[name=reference]');
+                    const marque = fenetre.querySelector('[data-reference-requise]');
+                    const maj = () => {
+                        const requise = mode.selectedOptions[0]?.dataset.referenceObligatoire === 'true';
+                        reference.required = requise;
+                        marque.classList.toggle('d-none', !requise);
+                    };
+                    mode.addEventListener('change', maj);
+                    maj();
+                });
             })();
         </script>
     </th:block>
