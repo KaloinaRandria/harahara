@@ -39,7 +39,7 @@ Pas de linter configuré. Tests : `HaraharaApplicationTests` (chargement du cont
 
 ## Déploiement (Docker uniquement)
 
-Pile `docker-compose.preprod.yml` (`db`, `app`, `sauvegarde`), base `HARAHARA_PREPROD`, app sur `http://localhost:8091/harahara`, PostgreSQL exposé sur `127.0.0.1:5434` (ports distincts de Tantana : 8090 / 5433, pour faire tourner les deux). Le service `sauvegarde` exécute `docker/sauvegarde/sauvegarder.sh` : `pg_dump` chaque vendredi à 20 h dans `docker-data/backups`, 12 semaines conservées, rattrapage au démarrage. Garder la même version de PostgreSQL pour `db` et `sauvegarde`. Guide détaillé : celui de Tantana (`deploy/DEPLOIEMENT_DOCKER_PREPROD.md`) en remplaçant noms et ports.
+Pile `docker-compose.preprod.yml` (`db`, `app`, `sauvegarde`), base `HARAHARA_PREPROD`, app sur `http://localhost:8091/harahara`, PostgreSQL exposé sur `127.0.0.1:5434` (ports distincts de Tantana : 8090 / 5433, pour faire tourner les deux). Le service `sauvegarde` exécute `docker/sauvegarde/sauvegarder.sh` : `pg_dump` chaque vendredi à 20 h dans `docker-data/backups`, 12 semaines conservées, rattrapage au démarrage. Garder la même version de PostgreSQL pour `db` et `sauvegarde`. Guide : `deploy/DEPLOIEMENT_DOCKER_PREPROD.md`.
 
 ## Base de données (Flyway)
 
