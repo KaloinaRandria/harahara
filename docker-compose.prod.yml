@@ -74,10 +74,12 @@ services:
       SERVER_TOMCAT_THREADS_MIN_SPARE: 2
       # Tas limité, ramasse-miettes série (2 cœurs), compilation C1 seule (démarrage plus court,
       # moins de mémoire) ; en cas de manque de mémoire, la JVM s'arrête et Docker la relance.
+      # Aléa non bloquant : sur un noyau < 5.6 sans RDRAND (Core 2 Duo), /dev/random bloque
+      # la création des sessions (page de connexion qui ne répond pas).
       JAVA_OPTS: >-
         -Xms128m -Xmx${JAVA_TAS_MAX:-384m} -XX:MaxMetaspaceSize=192m -XX:ReservedCodeCacheSize=64m
         -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -XX:+ExitOnOutOfMemoryError
-        -Duser.timezone=Indian/Antananarivo -Dfile.encoding=UTF-8
+        -Djava.security.egd=file:/dev/./urandom -Duser.timezone=Indian/Antananarivo -Dfile.encoding=UTF-8
     mem_limit: ${APP_MEMOIRE_MAX:-768m}
     ports:
       - "${PORT_HTTP:-8080}:8080"

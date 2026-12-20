@@ -265,6 +265,7 @@ docker compose start app
 |---|---|---|
 | `permission denied ... docker.sock` | session ouverte avant l'ajout au groupe `docker` | se déconnecter / reconnecter |
 | L'installation s'arrête à « Démarrage de l'application » | démarrage très lent ou erreur | `docker compose logs app` ; relancer `installer.sh` |
+| Les fichiers statiques s'affichent mais la page de connexion ne répond jamais | aléa du système épuisé (vieux processeur, noyau < 5.6) : la création de session bloque | `sudo apt install -y haveged` ; l'option `-Djava.security.egd=file:/dev/./urandom` de la pile l'évite aussi |
 | `app` redémarre en boucle, `OutOfMemoryError` ou `Exited (137)` | mémoire insuffisante | §10 |
 | Tout est lent, le disque gratte | le serveur utilise le disque comme mémoire | `free -h` : bureau graphique coupé ? zram installé ? §10 |
 | `password authentication failed for user "harahara"` | `.env` remplacé après la création de la base | remettre l'ancien `.env` |
