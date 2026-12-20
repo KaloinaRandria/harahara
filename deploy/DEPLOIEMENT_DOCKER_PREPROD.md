@@ -14,7 +14,7 @@ La préprod fait tourner **le même war et le même profil Spring que la product
           ┌──────────▼──────────┐        ┌──────────────────────────┐
           │ harahara-preprod-app│  JDBC  │ harahara-preprod-db      │
           │ eclipse-temurin 17  ├───────►│ postgres:16              │
-          │ java -jar war (prod)│        │ base HARAHARA_PREPROD    │
+          │ war décompressé     │        │ base HARAHARA_PREPROD    │
           └──────────┬──────────┘        └────────────┬─────────────┘
                      │                                │
                ./docker-data/logs          volume harahara_preprod_pgdata

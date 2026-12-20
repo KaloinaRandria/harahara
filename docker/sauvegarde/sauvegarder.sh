@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =====================================================================
-# Sauvegarde hebdomadaire de la base Harahara (service "sauvegarde" de Docker Compose).
+# Sauvegarde hebdomadaire ou quotidienne de la base Harahara (service "sauvegarde" de Docker Compose).
 #
 #   sauvegarder.sh planifier   boucle du service : sauvegarde a chaque echeance
 #   sauvegarder.sh maintenant  sauvegarde immediate (avant une mise a jour par exemple)
@@ -13,7 +13,7 @@
 set -uo pipefail
 
 BASE="${PGDATABASE:?PGDATABASE manquant}"
-JOUR="${SAUVEGARDE_JOUR:-5}"                # 1 = lundi ... 5 = vendredi ... 7 = dimanche
+JOUR="${SAUVEGARDE_JOUR:-5}"                # 1 = lundi ... 7 = dimanche, ou "tous" : chaque jour
 HEURE="${SAUVEGARDE_HEURE:-20:00}"
 RETENTION="${SAUVEGARDE_RETENTION:-12}"     # en semaines (et nombre minimal de fichiers gardes)
 COPIE_ACTIVE="${SAUVEGARDE_COPIE_ACTIVE:-}" # non vide : copie vers /copie
@@ -26,7 +26,7 @@ TOLERANCE=7200                              # retard admis avant de signaler un 
 
 umask 077   # les sauvegardes contiennent toutes les donnees de l'entreprise
 
-[[ "$JOUR" =~ ^[1-7]$ ]] || { echo "SAUVEGARDE_JOUR invalide : $JOUR (1 a 7)" >&2; exit 2; }
+[[ "$JOUR" =~ ^([1-7]|tous)$ ]] || { echo "SAUVEGARDE_JOUR invalide : $JOUR (1 a 7, ou tous)" >&2; exit 2; }
 [[ "$HEURE" =~ ^([01][0-9]|2[0-3]):[0-5][0-9]$ ]] || { echo "SAUVEGARDE_HEURE invalide : $HEURE (HH:MM)" >&2; exit 2; }
 [[ "$RETENTION" =~ ^[1-9][0-9]*$ ]] || { echo "SAUVEGARDE_RETENTION invalide : $RETENTION" >&2; exit 2; }
 
@@ -49,12 +49,15 @@ derniere() {
 
 # Derniere echeance passee a l'instant donne (secondes epoch), au format AAAAMMJJ_HHMMSS
 echeance() {
-    local instant=$1 ecart jour cible
-    ecart=$(( ($(date -d "@$instant" +%u) - JOUR + 7) % 7 ))
+    local instant=$1 ecart=0 periode=1 jour cible
+    if [[ "$JOUR" != tous ]]; then
+        periode=7
+        ecart=$(( ($(date -d "@$instant" +%u) - JOUR + 7) % 7 ))
+    fi
     jour=$(date -d "@$instant" +%F)
     cible=$(date -d "$jour $HEURE $ecart days ago" +%s)
     if (( cible > instant )); then
-        cible=$(date -d "$jour $HEURE $((ecart + 7)) days ago" +%s)
+        cible=$(date -d "$jour $HEURE $((ecart + periode)) days ago" +%s)
     fi
     date -d "@$cible" +%Y%m%d_%H%M%S
 }
@@ -124,7 +127,7 @@ executer() {
 }
 
 planifier() {
-    journal "Planification : jour $JOUR (1 = lundi) a $HEURE, $RETENTION semaines conservees"
+    journal "Planification : jour $JOUR (1 = lundi, tous = quotidienne) a $HEURE, $RETENTION semaines conservees"
     copier
     while true; do
         if [[ "$(derniere "$DOSSIER")" < "$(echeance "$(date +%s)")" ]]; then

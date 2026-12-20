@@ -1,0 +1,136 @@
+# Pile de PRODUCTION, dimensionnée pour un petit serveur Linux (2 Go de RAM, 2 cœurs, disque dur).
+# Installée sans le code source : deploy/prod/preparer_livraison.sh la copie dans le paquet
+# sous le nom docker-compose.yml, en remplaçant VERSION_LIVREE par le numéro de version.
+# Guide : deploy/DEPLOIEMENT_DOCKER_PROD.md
+#
+# Budget mémoire (plafonds, pas des réservations) : app 768 Mo, db 384 Mo, sauvegarde 256 Mo.
+# Avec plus de RAM : JAVA_TAS_MAX et APP_MEMOIRE_MAX dans .env.
+name: harahara-prod
+
+services:
+  db:
+    image: postgres:16
+    container_name: harahara-prod-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: HARAHARA_PROD
+      POSTGRES_USER: harahara
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD manquant dans .env}
+      POSTGRES_INITDB_ARGS: "--encoding=UTF8"
+      TZ: Indian/Antananarivo
+    # Réglages pour peu de mémoire : l'application n'ouvre que 5 connexions
+    command:
+      - postgres
+      - -c
+      - shared_buffers=64MB
+      - -c
+      - effective_cache_size=256MB
+      - -c
+      - work_mem=4MB
+      - -c
+      - maintenance_work_mem=32MB
+      - -c
+      - max_connections=20
+      - -c
+      - wal_buffers=2MB
+      - -c
+      - max_wal_size=512MB
+      - -c
+      - checkpoint_completion_target=0.9
+    mem_limit: 384m
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./docker/prod/initdb:/docker-entrypoint-initdb.d:ro
+      - ./sql:/opt/sql:ro
+    # Aucun port publié : la base n'est joignable que par l'application
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U harahara -d HARAHARA_PROD"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+
+  app:
+    image: harahara:VERSION_LIVREE
+    pull_policy: never               # image fournie dans le paquet
+    container_name: harahara-prod-app
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      DB_URL: jdbc:postgresql://db:5432/HARAHARA_PROD
+      DB_USERNAME: harahara
+      DB_PASSWORD: ${POSTGRES_PASSWORD}
+      PORT: 8080
+      LOG_FILE: /app/logs/harahara.log
+      # Réseau local en HTTP : avec le cookie Secure, aucun autre poste ne pourrait se connecter.
+      # À retirer derrière un proxy HTTPS.
+      SERVER_SERVLET_SESSION_COOKIE_SECURE: "false"
+      # Petit serveur : peu de connexions et de threads (quelques utilisateurs simultanés)
+      SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: 5
+      SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE: 1
+      SERVER_TOMCAT_THREADS_MAX: 25
+      SERVER_TOMCAT_THREADS_MIN_SPARE: 2
+      # Tas limité, ramasse-miettes série (2 cœurs), compilation C1 seule (démarrage plus court,
+      # moins de mémoire) ; en cas de manque de mémoire, la JVM s'arrête et Docker la relance.
+      # Aléa non bloquant : sur un noyau < 5.6 sans RDRAND (Core 2 Duo), /dev/random bloque
+      # la création des sessions (page de connexion qui ne répond pas).
+      JAVA_OPTS: >-
+        -Xms128m -Xmx${JAVA_TAS_MAX:-384m} -XX:MaxMetaspaceSize=192m -XX:ReservedCodeCacheSize=64m
+        -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -XX:+ExitOnOutOfMemoryError
+        -Djava.security.egd=file:/dev/./urandom -Duser.timezone=Indian/Antananarivo -Dfile.encoding=UTF-8
+    mem_limit: ${APP_MEMOIRE_MAX:-768m}
+    ports:
+      - "${PORT_HTTP:-8080}:8080"
+    volumes:
+      # Volume nommé : sous Linux, un dossier de l'hôte appartiendrait à root
+      # et l'utilisateur harahara du conteneur ne pourrait pas y écrire.
+      - logs:/app/logs
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080"]
+      interval: 15s
+      timeout: 5s
+      start_period: 6m               # démarrage lent sur un vieux processeur
+      retries: 3
+
+  # Sauvegarde de la base (chaque jour par défaut, rattrapée au démarrage si elle a été manquée)
+  sauvegarde:
+    image: postgres:16               # même version que db : pg_dump doit correspondre au serveur
+    container_name: harahara-prod-sauvegarde
+    restart: unless-stopped
+    init: true
+    depends_on:
+      db:
+        condition: service_healthy
+    command: ["bash", "/opt/sauvegarde/sauvegarder.sh", "planifier"]
+    environment:
+      PGHOST: db
+      PGDATABASE: HARAHARA_PROD
+      PGUSER: harahara
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      TZ: Indian/Antananarivo
+      SAUVEGARDE_JOUR: ${SAUVEGARDE_JOUR:-tous}           # tous, ou 1 = lundi ... 7 = dimanche
+      SAUVEGARDE_HEURE: "${SAUVEGARDE_HEURE:-20:00}"
+      SAUVEGARDE_RETENTION: ${SAUVEGARDE_RETENTION:-12}   # semaines conservées
+      SAUVEGARDE_COPIE_ACTIVE: ${SAUVEGARDE_COPIE_DIR:+oui}
+    mem_limit: 256m
+    volumes:
+      - ./docker/sauvegarde:/opt/sauvegarde:ro
+      - ./docker-data/backups:/sauvegardes
+      # Second emplacement (clé USB, disque externe) : renseigner SAUVEGARDE_COPIE_DIR dans .env
+      - ${SAUVEGARDE_COPIE_DIR:-./docker-data/backups}:/copie
+    tmpfs:
+      - /var/lib/postgresql/data   # inutilisé ici : évite un volume anonyme créé par l'image
+    healthcheck:
+      test: ["CMD", "bash", "/opt/sauvegarde/sauvegarder.sh", "verifier"]
+      interval: 5m
+      timeout: 10s
+      start_period: 2m
+      retries: 2
+
+volumes:
+  pgdata:
+    name: harahara_prod_pgdata
+  logs:
+    name: harahara_prod_logs
