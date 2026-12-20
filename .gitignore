@@ -45,3 +45,6 @@ graphify-out/
 
 ### Docker préprod ###
 docker-data/
+
+### Paquets de livraison PROD (deploy/prod/preparer_livraison.sh) ###
+livraison/

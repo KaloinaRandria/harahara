@@ -1,5 +1,6 @@
 # ---------- Étape 1 : compilation du war ----------
-FROM eclipse-temurin:17-jdk AS build
+# Plateforme de la machine qui construit : le war est le même pour toutes les architectures
+FROM --platform=$BUILDPLATFORM eclipse-temurin:17-jdk AS build
 WORKDIR /build
 
 # Dépendances d'abord (mises en cache tant que le pom ne change pas)

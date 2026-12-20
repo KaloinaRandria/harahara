@@ -41,6 +41,8 @@ Pas de linter configuré. Tests : `HaraharaApplicationTests` (chargement du cont
 
 Pile `docker-compose.preprod.yml` (`db`, `app`, `sauvegarde`), base `HARAHARA_PREPROD`, app sur `http://localhost:8091/harahara`, PostgreSQL exposé sur `127.0.0.1:5434` (ports distincts de Tantana : 8090 / 5433, pour faire tourner les deux). Le service `sauvegarde` exécute `docker/sauvegarde/sauvegarder.sh` : `pg_dump` chaque vendredi à 20 h dans `docker-data/backups`, 12 semaines conservées, rattrapage au démarrage. Garder la même version de PostgreSQL pour `db` et `sauvegarde`. Guide : `deploy/DEPLOIEMENT_DOCKER_PREPROD.md`.
 
+Production sur un **petit serveur Ubuntu** (Docker Engine, 2 Go de RAM, réseau local, sans code source) : guide `deploy/DEPLOIEMENT_DOCKER_PROD.md`, pile `docker-compose.prod.yml` (base `HARAHARA_PROD`, port 8080, sauvegarde quotidienne à 20 h, plafonds `mem_limit`, tas Java et pool réduits, réglables par `JAVA_TAS_MAX` / `APP_MEMOIRE_MAX` dans `.env`, logs dans le volume `harahara_prod_logs`). `deploy/prod/preparer_livraison.sh <version>` construit l'image `linux/amd64` (le war est compilé sur la plateforme de la machine, `--platform=$BUILDPLATFORM`) et `livraison/harahara-<version>.tar.gz` ; `postgres:16` est téléchargé par le serveur. `deploy/prod/installer.sh` installe et met à jour dans `~/harahara` (copie par-dessus les dossiers montés, jamais de suppression), sauvegarde avant tout changement, crée l'admin ; il doit rester relançable.
+
 ## Base de données (Flyway)
 
 - `db/migration/V<n>__*.sql` : migrations versionnées. Toute modification de schéma = nouvelle migration `V<n+1>` ; ne jamais éditer une migration déjà appliquée.
