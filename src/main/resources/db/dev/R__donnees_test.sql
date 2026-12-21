@@ -779,3 +779,57 @@ BEGIN
     END LOOP;
 END
 $dev$;
+
+-- =====================================================================
+-- Module 6 : credit fournisseur
+--   Quincaillerie Andravoahangy : 30 jours, plafond 500 000 Ar
+--   Fer et Acier Tana : au comptant ; Scierie Ambohimanarina : 15 jours
+--   Commandes de ce script : taux de TVA fige et delai du fournisseur recopies
+--   CA-2026-0002 : acompte de 300 000 Ar (MVola) avant reception -> avance versee
+--   DEV-R1 : delai ramene a 0 sur la commande (reception d'hier) ; un cheque rejete
+--            (annule par admin) puis 50 000 Ar en especes -> en retard
+-- Repere de rejeu : la reference DEV-PF des paiements.
+-- =====================================================================
+DO $dev$
+DECLARE
+    v_admin BIGINT := (SELECT id FROM utilisateur WHERE username = 'admin');
+    v_acheteur BIGINT := (SELECT id FROM utilisateur WHERE username = 'acheteur');
+    v_ca2 BIGINT := (SELECT id FROM commande_achat WHERE numero = 'CA-2026-0002');
+    v_r1 BIGINT := (SELECT id FROM commande_achat WHERE observations = 'DEV-R1 Clous et rivets');
+BEGIN
+    IF EXISTS (SELECT 1 FROM paiement_fournisseur WHERE reference LIKE 'DEV-PF%') THEN
+        RETURN;
+    END IF;
+
+    UPDATE fournisseur f SET delai_paiement_jours = x.delai, plafond_credit = x.plafond
+    FROM (VALUES ('Quincaillerie Andravoahangy', 30, 500000::NUMERIC),
+                 ('Fer et Acier Tana',            0, NULL),
+                 ('Scierie Ambohimanarina',      15, NULL)) AS x (nom, delai, plafond)
+    WHERE f.nom = x.nom;
+
+    UPDATE commande_achat c
+    SET taux_tva = COALESCE((SELECT p.taux_tva FROM parametre p ORDER BY p.id LIMIT 1), 0),
+        delai_paiement_jours = f.delai_paiement_jours
+    FROM fournisseur f
+    WHERE f.id = c.fournisseur_id AND c.montant_paye = 0
+      AND (c.numero LIKE 'CA-2026-000_' OR c.observations LIKE 'DEV-R_ %');
+    UPDATE commande_achat SET delai_paiement_jours = 0 WHERE id = v_r1;
+
+    IF v_ca2 IS NOT NULL THEN
+        INSERT INTO paiement_fournisseur (commande_id, date_paiement, montant, mode_paiement_id, reference, saisi_par_id)
+        SELECT v_ca2, c.date_commande, 300000, pg_temp.ref('mode_paiement', 'MVOLA'), 'DEV-PF1 acompte', v_acheteur
+        FROM commande_achat c WHERE c.id = v_ca2;
+        UPDATE commande_achat SET montant_paye = montant_paye + 300000 WHERE id = v_ca2;
+    END IF;
+
+    IF v_r1 IS NOT NULL THEN
+        INSERT INTO paiement_fournisseur (commande_id, date_paiement, montant, mode_paiement_id, reference, saisi_par_id,
+                                          annule, motif_annulation, annule_par_id, date_annulation)
+        VALUES (v_r1, CURRENT_DATE, 100000, pg_temp.ref('mode_paiement', 'CHEQUE'), 'DEV-PF2 chèque 0042', v_acheteur,
+                TRUE, 'Chèque rejeté par la banque', v_admin, CURRENT_TIMESTAMP);
+        INSERT INTO paiement_fournisseur (commande_id, date_paiement, montant, mode_paiement_id, reference, saisi_par_id)
+        VALUES (v_r1, CURRENT_DATE, 50000, pg_temp.ref('mode_paiement', 'ESPECES'), 'DEV-PF3', v_acheteur);
+        UPDATE commande_achat SET montant_paye = montant_paye + 50000 WHERE id = v_r1;
+    END IF;
+END
+$dev$;

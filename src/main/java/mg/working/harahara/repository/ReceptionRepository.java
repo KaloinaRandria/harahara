@@ -58,4 +58,17 @@ public interface ReceptionRepository extends JpaRepository<Reception, Long> {
     }
 
     long countByStatut(StatutReception statut);
+
+    /**
+     * Receptions validees d'une commande : [date de reception, montant HT recu au prix de la commande].
+     * Base du du fournisseur (SoldeFournisseur) : une echeance par reception.
+     */
+    @Query("""
+            select r.dateReception, sum(lr.quantiteRecue * lc.prixUnitaire)
+            from Reception r join r.lignes lr join lr.ligneCommande lc
+            where r.commande.id = :commandeId and r.statut = :statut
+            group by r.id, r.dateReception
+            order by r.dateReception, r.id
+            """)
+    List<Object[]> montantsRecus(@Param("commandeId") Long commandeId, @Param("statut") StatutReception statut);
 }

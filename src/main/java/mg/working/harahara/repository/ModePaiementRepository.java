@@ -7,12 +7,14 @@ import java.util.List;
 
 public interface ModePaiementRepository extends ReferentielRepository<ModePaiement> {
 
-    /** Nombre de paiements et de remboursements par mode (annules compris : ils restent dans l'historique). */
+    /** Nombre de paiements, remboursements et paiements fournisseur par mode (annules compris : ils restent dans l'historique). */
     @Query(value = """
             select mode_paiement_id, count(*)
             from (select mode_paiement_id from paiement
                   union all
-                  select mode_paiement_id from remboursement) u
+                  select mode_paiement_id from remboursement
+                  union all
+                  select mode_paiement_id from paiement_fournisseur) u
             group by mode_paiement_id
             """, nativeQuery = true)
     List<Object[]> compterUtilisations();
