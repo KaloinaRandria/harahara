@@ -61,8 +61,18 @@
                 </li>
                 <li>
                     <a class="nav-link" th:href="@{/achats/fournisseurs}"
-                       th:classappend="${#strings.startsWith(urlCourante, '/achats/fournisseurs')} ? 'active'">
+                       th:classappend="${#strings.startsWith(urlCourante, '/achats/fournisseurs') and !#strings.startsWith(urlCourante, '/achats/fournisseurs/dettes')} ? 'active'">
                         <i class="bi bi-truck"></i> Fournisseurs</a>
+                </li>
+                <li>
+                    <a class="nav-link" th:href="@{/achats/fournisseurs/dettes}"
+                       th:classappend="${#strings.startsWith(urlCourante, '/achats/fournisseurs/dettes')} ? 'active'">
+                        <i class="bi bi-hourglass-split"></i> Dettes fournisseurs</a>
+                </li>
+                <li>
+                    <a class="nav-link" th:href="@{/achats/paiements}"
+                       th:classappend="${#strings.startsWith(urlCourante, '/achats/paiements')} ? 'active'">
+                        <i class="bi bi-cash-coin"></i> Paiements fournisseur</a>
                 </li>
             </ul>
         </th:block>

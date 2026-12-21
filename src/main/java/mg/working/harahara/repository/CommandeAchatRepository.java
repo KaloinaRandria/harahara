@@ -12,7 +12,6 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
-import java.math.BigDecimal;
 import java.util.Optional;
 
 public interface CommandeAchatRepository extends JpaRepository<CommandeAchat, Long>,
@@ -41,21 +40,4 @@ public interface CommandeAchatRepository extends JpaRepository<CommandeAchat, Lo
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select c from CommandeAchat c where c.id = :id")
     Optional<CommandeAchat> findPourMiseAJour(@Param("id") Long id);
-
-    /**
-     * Reste a payer TTC d'un fournisseur, toutes commandes non annulees : par commande,
-     * du (recu HT + TVA au taux fige, arrondie a l'Ariary) - paye, si positif.
-     * Une avance sur une commande ne compense pas la dette d'une autre.
-     */
-    @Query(value = """
-            select coalesce(sum(greatest(x.du - x.montant_paye, 0)), 0)
-            from (select c.montant_paye,
-                         sum(lc.quantite_recue * lc.prix_unitaire)
-                           + round(sum(lc.quantite_recue * lc.prix_unitaire) * c.taux_tva / 100, 0) as du
-                  from commande_achat c
-                  join ligne_commande_achat lc on lc.commande_id = c.id
-                  where c.fournisseur_id = :fournisseurId and c.statut_id <> 6
-                  group by c.id, c.montant_paye, c.taux_tva) x
-            """, nativeQuery = true)
-    BigDecimal encoursFournisseur(@Param("fournisseurId") Long fournisseurId);
 }

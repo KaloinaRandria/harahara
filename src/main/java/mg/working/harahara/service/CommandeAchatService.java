@@ -15,6 +15,7 @@ import mg.working.harahara.exception.RegleMetierException;
 import mg.working.harahara.repository.ArticleRepository;
 import mg.working.harahara.repository.CommandeAchatRepository;
 import mg.working.harahara.repository.CommandeAchatSpecifications;
+import mg.working.harahara.repository.DetteFournisseurRepository;
 import mg.working.harahara.repository.FournisseurRepository;
 import mg.working.harahara.repository.ReceptionRepository;
 import org.springframework.data.domain.Page;
@@ -23,6 +24,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -52,6 +54,7 @@ public class CommandeAchatService {
     private final UtilisateurConnecteService utilisateurConnecte;
     private final NumerotationService numerotationService;
     private final ParametreService parametreService;
+    private final DetteFournisseurRepository detteRepository;
 
     // ===================== Lecture =====================
 
@@ -152,7 +155,7 @@ public class CommandeAchatService {
         if (plafond == null) {
             return null;
         }
-        BigDecimal encours = commandeRepository.encoursFournisseur(commande.getFournisseur().getId());
+        BigDecimal encours = detteRepository.resteFournisseur(commande.getFournisseur().getId(), LocalDate.now());
         BigDecimal total = encours.add(commande.getMontantTtc());
         if (total.compareTo(plafond) <= 0) {
             return null;

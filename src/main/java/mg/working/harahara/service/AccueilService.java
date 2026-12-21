@@ -15,6 +15,7 @@ import mg.working.harahara.dto.TableauAccueil.VentesParMois;
 import mg.working.harahara.exception.RegleMetierException;
 import mg.working.harahara.repository.CommandeAchatRepository;
 import mg.working.harahara.repository.CommandeAchatSpecifications;
+import mg.working.harahara.repository.DetteFournisseurRepository;
 import mg.working.harahara.repository.EncaissementRepository;
 import mg.working.harahara.repository.StockRepository;
 import mg.working.harahara.repository.TableauBordRepository;
@@ -55,9 +56,10 @@ public class AccueilService {
     private final StockRepository stockRepository;
     private final EncaissementRepository encaissementRepository;
     private final TableauBordRepository tableauRepository;
+    private final DetteFournisseurRepository detteRepository;
 
     /**
-     * @param financier montants (CA, marges, creances, valeurs) : calcules seulement pour ADMIN et CHECKER
+     * @param financier montants (CA, marges, creances, dettes fournisseurs, valeurs) : calcules seulement pour ADMIN et CHECKER
      * @param atelier   suivi de la fabrication, sans montants si {@code financier} est faux
      * @param periode   periode analysee, avec ses deux bornes
      */
@@ -70,7 +72,8 @@ public class AccueilService {
                 commandeRepository.count(CommandeAchatSpecifications.enRetard(true)),
                 stockRepository.compterRuptures());
         return new TableauAccueil(aTraiter, financier ? ventes(periode) : null,
-                atelier ? atelier(financier, periode) : null);
+                atelier ? atelier(financier, periode) : null,
+                financier ? detteRepository.synthese(LocalDate.now()) : null);
     }
 
     private Ventes ventes(FiltrePeriode periode) {
