@@ -54,6 +54,18 @@ public class CommandeAchat {
     @Column(name = "montant_total", nullable = false, precision = 20, scale = 2)
     private BigDecimal montantTotal = BigDecimal.ZERO;
 
+    /** Delai de paiement en jours apres chaque reception, recopie du fournisseur a la creation. */
+    @Column(name = "delai_paiement_jours", nullable = false)
+    private int delaiPaiementJours;
+
+    /** Taux de TVA (%) fige a la creation : la dette ne bouge pas si le parametre global change. */
+    @Column(name = "taux_tva", nullable = false, precision = 5, scale = 2)
+    private BigDecimal tauxTva = BigDecimal.ZERO;
+
+    /** Cumul des paiements fournisseur non annules (mis a jour commande verrouillee). */
+    @Column(name = "montant_paye", nullable = false, precision = 18, scale = 2)
+    private BigDecimal montantPaye = BigDecimal.ZERO;
+
     @Column(name = "statut_id", nullable = false)
     private StatutCommande statut = StatutCommande.BROUILLON;
 
@@ -98,6 +110,22 @@ public class CommandeAchat {
     /** TVA sur le total HT au taux donne (en %), arrondie a l'Ariary pres. */
     public BigDecimal montantTva(BigDecimal tauxTva) {
         return montantTotal.multiply(tauxTva).divide(BigDecimal.valueOf(100), 0, RoundingMode.HALF_UP);
+    }
+
+    /** TVA au taux fige sur la commande. */
+    public BigDecimal getMontantTva() {
+        return montantTva(tauxTva);
+    }
+
+    /** Total TTC commande, au taux fige : plafond des paiements tant que la marchandise est attendue. */
+    public BigDecimal getMontantTtc() {
+        return montantTotal.add(getMontantTva());
+    }
+
+    /** Peut recevoir un paiement : commandee, en cours de reception, recue ou cloturee. */
+    public boolean isPayable() {
+        return statut == StatutCommande.COMMANDEE || statut == StatutCommande.PARTIELLEMENT_RECUE
+                || statut == StatutCommande.RECUE || statut == StatutCommande.CLOTUREE;
     }
 
     /** Date de livraison depassee alors que la marchandise est encore attendue. */

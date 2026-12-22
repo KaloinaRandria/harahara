@@ -10,7 +10,7 @@ import java.util.List;
  * @param ventes  null si l'utilisateur ne voit pas les montants (reserves a ADMIN et CHECKER)
  * @param atelier null si l'utilisateur ne suit pas la fabrication
  */
-public record TableauAccueil(ATraiter aTraiter, Ventes ventes, Atelier atelier) {
+public record TableauAccueil(ATraiter aTraiter, Ventes ventes, Atelier atelier, SyntheseDettes dettesFournisseurs) {
 
     /** Ce qui attend une action, a ce jour. */
     public record ATraiter(long receptions, long ventes, long fabrications, long inventaires,

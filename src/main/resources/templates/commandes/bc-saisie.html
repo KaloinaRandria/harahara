@@ -46,7 +46,14 @@
                            th:classappend="${#fields.hasErrors('dateLivraisonPrevue')} ? 'is-invalid'">
                     <div class="invalid-feedback" th:errors="*{dateLivraisonPrevue}">Erreur</div>
                 </div>
-                <div class="col-12">
+                <div class="col-md-3">
+                    <label for="delaiPaiementJours" class="form-label">Délai de paiement (jours)</label>
+                    <input type="number" th:field="*{delaiPaiementJours}" class="form-control text-end" min="0" max="365" step="1"
+                           placeholder="Celui du fournisseur"
+                           th:classappend="${#fields.hasErrors('delaiPaiementJours')} ? 'is-invalid'">
+                    <div class="invalid-feedback" th:errors="*{delaiPaiementJours}">Erreur</div>
+                </div>
+                <div class="col-md-9">
                     <label for="observations" class="form-label">Observations</label>
                     <input type="text" th:field="*{observations}" class="form-control"
                            placeholder="Conditions de livraison, référence du devis…"

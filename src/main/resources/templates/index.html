@@ -270,6 +270,29 @@
         </div>
     </th:block>
 
+    <!-- ===================== Dettes fournisseurs (ADMIN / CHECKER), a ce jour ===================== -->
+    <th:block th:if="${t.dettesFournisseurs() != null}" th:with="df=${t.dettesFournisseurs()}">
+        <h2 class="h6 mb-2 mt-4">Fournisseurs</h2>
+        <div class="row g-3 mb-3">
+            <div class="col-sm-6 col-xl-3">
+                <a th:href="${ouvreAchats} ? @{/achats/fournisseurs/dettes} : null" class="card border-0 shadow-sm tuile"
+                   th:classappend="${ouvreAchats} ? 'tuile-lien'">
+                    <div class="libelle"><span class="icone" th:classappend="${df.retard().signum() > 0} ? 'icone-rouge' : (${df.total().signum() > 0} ? 'icone-orange')"><i class="bi bi-hourglass-split"></i></span> Dettes fournisseurs</div>
+                    <div class="valeur"><span th:text="${#numbers.formatDecimal(df.total(), 1, 'WHITESPACE', 2, 'COMMA')}">0</span> <small>MGA</small></div>
+                    <div class="detail" th:if="${df.retard().signum() > 0}">dont <span class="text-danger" th:text="${#numbers.formatDecimal(df.retard(), 1, 'WHITESPACE', 2, 'COMMA')}">0</span> en retard</div>
+                    <div class="detail" th:unless="${df.retard().signum() > 0}">à payer à ce jour, rien en retard</div>
+                </a>
+            </div>
+            <div class="col-sm-6 col-xl-3">
+                <div class="card border-0 shadow-sm tuile">
+                    <div class="libelle"><span class="icone" th:classappend="${df.aPayerSemaine().signum() > 0} ? 'icone-orange'"><i class="bi bi-calendar-week"></i></span> À payer cette semaine</div>
+                    <div class="valeur"><span th:text="${#numbers.formatDecimal(df.aPayerSemaine(), 1, 'WHITESPACE', 2, 'COMMA')}">0</span> <small>MGA</small></div>
+                    <div class="detail">échéances des 7 prochains jours, hors retard</div>
+                </div>
+            </div>
+        </div>
+    </th:block>
+
     <!-- ===================== Fabrication (montants : ADMIN / CHECKER) ===================== -->
     <th:block th:if="${f != null}" th:with="p=${f.production()}, pm=${f.parMois()}, mt=${f.montants()}">
         <h2 class="h6 mb-2 mt-4" th:text="${mt != null} ? 'Fabrication et stock' : 'Fabrication'">Fabrication et stock</h2>

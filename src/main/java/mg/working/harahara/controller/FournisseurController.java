@@ -1,5 +1,12 @@
 package mg.working.harahara.controller;
 
+import java.util.stream.Collectors;
+import java.util.List;
+import java.time.LocalDate;
+import java.math.BigDecimal;
+import mg.working.harahara.service.DetteFournisseurService;
+import mg.working.harahara.dto.DetteFournisseur;
+import mg.working.harahara.dto.DetteCommande;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import mg.working.harahara.entity.Fournisseur;
@@ -28,6 +35,7 @@ public class FournisseurController {
     private static final String VUE_SAISIE = "fournisseurs/fournisseur-saisie";
 
     private final FournisseurService fournisseurService;
+    private final DetteFournisseurService detteService;
 
     @GetMapping
     public String liste(@RequestParam(defaultValue = "") String q,
@@ -38,7 +46,34 @@ public class FournisseurController {
         model.addAttribute("page", fournisseurService.rechercher(q, FiltreStatut.versBooleen(statut), pageable));
         model.addAttribute("q", q);
         model.addAttribute("statut", statut);
+        // colonne « Doit » : reste a payer de chaque fournisseur, en une requete
+        model.addAttribute("restes", detteService.dettes().stream()
+                .collect(Collectors.toMap(DetteFournisseur::fournisseurId, DetteFournisseur::reste)));
         return "fournisseurs/fournisseur-liste";
+    }
+
+    /** Dettes fournisseurs : par fournisseur, reste a payer, plus ancienne echeance, retard, plafond. */
+    @GetMapping("/dettes")
+    public String dettes(Model model) {
+        List<DetteFournisseur> dettes = detteService.dettes();
+        model.addAttribute("dettes", dettes);
+        model.addAttribute("total", dettes.stream().map(DetteFournisseur::reste).reduce(BigDecimal.ZERO, BigDecimal::add));
+        model.addAttribute("retard", dettes.stream().map(DetteFournisseur::retard).reduce(BigDecimal.ZERO, BigDecimal::add));
+        model.addAttribute("aujourdhui", LocalDate.now());
+        return "fournisseurs/dette-liste";
+    }
+
+    /** Fiche fournisseur : conditions, encours, commandes non soldees, derniers paiements. */
+    @GetMapping("/{id}")
+    public String fiche(@PathVariable Long id, Model model) {
+        List<DetteCommande> commandes = detteService.commandesNonSoldees(id);
+        model.addAttribute("fournisseur", fournisseurService.trouver(id));
+        model.addAttribute("commandes", commandes);
+        model.addAttribute("encours", commandes.stream().map(DetteCommande::reste).reduce(BigDecimal.ZERO, BigDecimal::add));
+        model.addAttribute("retard", commandes.stream().map(DetteCommande::retard).reduce(BigDecimal.ZERO, BigDecimal::add));
+        model.addAttribute("paiements", detteService.derniersPaiements(id));
+        model.addAttribute("aujourdhui", LocalDate.now());
+        return "fournisseurs/fournisseur-fiche";
     }
 
     @GetMapping("/nouveau")

@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="fr"
+      xmlns:th="http://www.thymeleaf.org"
+      xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout}">
+<head>
+    <title>Paiements fournisseur</title>
+</head>
+<body>
+<h1 layout:fragment="titre-page" class="h5 mb-0">Paiements fournisseur</h1>
+
+<main layout:fragment="content">
+    <div th:replace="~{fragments/commun :: alertes}"></div>
+
+    <form th:action="@{/achats/paiements}" method="get" class="row g-2 mb-3">
+        <div class="col-12 col-md-4">
+            <div class="input-group">
+                <span class="input-group-text"><i class="bi bi-search"></i></span>
+                <input type="search" name="q" th:value="${q}" class="form-control" placeholder="N° de commande, fournisseur ou référence">
+            </div>
+        </div>
+        <div class="col-12 col-md-2">
+            <select name="fournisseurId" class="form-select" onchange="this.form.submit()" aria-label="Fournisseur">
+                <option value="">Tous les fournisseurs</option>
+                <option th:each="f : ${fournisseurs}" th:value="${f.id}" th:text="${f.nom}" th:selected="${f.id == fournisseurId}">Fournisseur</option>
+            </select>
+        </div>
+        <div class="col-12 col-md-2">
+            <select name="mode" class="form-select" onchange="this.form.submit()" aria-label="Mode de paiement">
+                <option value="">Tous les modes</option>
+                <option th:each="m : ${modes}" th:value="${m.id}" th:text="${m.libelle}" th:selected="${m.id == mode}">Mode</option>
+            </select>
+        </div>
+        <div class="col-6 col-md-2 d-grid">
+            <button class="btn btn-outline-secondary" type="submit">Rechercher</button>
+        </div>
+        <div class="col-6 col-md-2 d-grid">
+            <a th:href="@{/achats/paiements/export.xlsx(q=${q},mode=${mode},fournisseurId=${fournisseurId},du=${filtre.du},au=${filtre.au})}"
+               class="btn btn-outline-success text-nowrap" data-sans-loader><i class="bi bi-file-earmark-excel"></i> Excel</a>
+        </div>
+        <div class="col-12">
+            <div th:replace="~{fragments/commun :: periode(${filtre})}"></div>
+        </div>
+    </form>
+
+    <!-- Totaux du filtre (toutes les pages), lignes annulees exclues -->
+    <div class="card border-0 shadow-sm mb-3" th:unless="${totaux.empty}">
+        <div class="table-responsive">
+            <table class="table table-sm align-middle mb-0">
+                <thead class="table-light">
+                <tr>
+                    <th>Totaux par mode</th>
+                    <th class="text-end">Paiements</th>
+                    <th class="text-end">Payé</th>
+                </tr>
+                </thead>
+                <tbody>
+                <tr th:each="t : ${totaux}">
+                    <td><i class="bi" th:classappend="${t.icone()}"></i> <span th:text="${t.mode()}">Espèces</span></td>
+                    <td class="text-end" th:text="${t.nombre()}">0</td>
+                    <td class="text-end fw-semibold" th:text="${#numbers.formatDecimal(t.montant(), 1, 'WHITESPACE', 2, 'COMMA')}">0</td>
+                </tr>
+                </tbody>
+                <tfoot>
+                <tr class="fw-bold">
+                    <td>Total (MGA)</td>
+                    <td class="text-end" th:text="${total.nombre()}">0</td>
+                    <td class="text-end" th:text="${#numbers.formatDecimal(total.montant(), 1, 'WHITESPACE', 2, 'COMMA')}">0</td>
+                </tr>
+                </tfoot>
+            </table>
+        </div>
+    </div>
+
+    <div class="card border-0 shadow-sm">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                <tr>
+                    <th>Date</th>
+                    <th>Commande</th>
+                    <th>Fournisseur</th>
+                    <th>Mode</th>
+                    <th>Référence</th>
+                    <th>Saisi par</th>
+                    <th class="text-end">Montant</th>
+                </tr>
+                </thead>
+                <tbody>
+                <tr th:if="${page.empty}">
+                    <td colspan="7" class="text-center text-muted py-4">Aucun paiement fournisseur sur cette période</td>
+                </tr>
+                <tr th:each="l : ${page.content}" th:classappend="${l.annule()} ? 'text-muted'">
+                    <td th:text="${#temporals.format(l.date(), 'dd/MM/yyyy')}">date</td>
+                    <td><a class="ref text-decoration-none" th:href="@{/achats/commandes/{id}(id=${l.commandeId()})}" th:text="${l.commande()}">CA</a></td>
+                    <td><a class="text-decoration-none" th:href="@{/achats/fournisseurs/{id}(id=${l.fournisseurId()})}" th:text="${l.fournisseur()}">Fournisseur</a></td>
+                    <td><i class="bi" th:classappend="${l.icone()}"></i> <span th:text="${l.mode()}">Mode</span></td>
+                    <td class="small text-break" th:text="${l.reference()}">ref</td>
+                    <td class="small" th:text="${l.saisiPar()}">Nom</td>
+                    <td class="text-end text-nowrap">
+                        <div class="fw-semibold" th:classappend="${l.annule()} ? 'text-decoration-line-through'"
+                             th:text="${#numbers.formatDecimal(l.montant(), 1, 'WHITESPACE', 2, 'COMMA')}">0</div>
+                        <span th:if="${l.annule()}" class="badge text-bg-secondary" th:title="${l.motifAnnulation()}">Annulé</span>
+                    </td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <nav th:replace="~{fragments/commun :: pagination(${page})}"></nav>
+</main>
+</body>
+</html>

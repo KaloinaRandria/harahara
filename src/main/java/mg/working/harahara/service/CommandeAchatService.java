@@ -15,6 +15,7 @@ import mg.working.harahara.exception.RegleMetierException;
 import mg.working.harahara.repository.ArticleRepository;
 import mg.working.harahara.repository.CommandeAchatRepository;
 import mg.working.harahara.repository.CommandeAchatSpecifications;
+import mg.working.harahara.repository.DetteFournisseurRepository;
 import mg.working.harahara.repository.FournisseurRepository;
 import mg.working.harahara.repository.ReceptionRepository;
 import org.springframework.data.domain.Page;
@@ -23,6 +24,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -51,6 +53,8 @@ public class CommandeAchatService {
     private final ReceptionRepository receptionRepository;
     private final UtilisateurConnecteService utilisateurConnecte;
     private final NumerotationService numerotationService;
+    private final ParametreService parametreService;
+    private final DetteFournisseurRepository detteRepository;
 
     // ===================== Lecture =====================
 
@@ -85,6 +89,7 @@ public class CommandeAchatService {
         form.setDateCommande(commande.getDateCommande());
         form.setDateLivraisonPrevue(commande.getDateLivraisonPrevue());
         form.setObservations(commande.getObservations());
+        form.setDelaiPaiementJours(commande.getDelaiPaiementJours());
         form.setLignes(commande.getLignes().stream()
                 .map(l -> new LigneCommandeForm(l.getArticle().getId(),
                         Nombres.sansZeros(l.getQuantiteCommandee()), Nombres.sansZeros(l.getPrixUnitaire())))
@@ -101,6 +106,8 @@ public class CommandeAchatService {
 
         CommandeAchat commande = new CommandeAchat();
         commande.setCreePar(createur);
+        // taux fige : la dette fournisseur ne bouge pas si le parametre global change
+        commande.setTauxTva(parametreService.obtenir().getTauxTva());
         appliquer(form, commande);
         commande.setNumero(numerotationService.prochainNumero(NumerotationService.COMMANDE_ACHAT, form.getDateCommande()));
         return commandeRepository.save(commande);
@@ -137,6 +144,25 @@ public class CommandeAchatService {
         }
         commande.setStatut(StatutCommande.COMMANDEE);
         return commande;
+    }
+
+    /**
+     * Alerte (jamais bloquante) quand le fournisseur a un plafond de credit et que son encours
+     * + le TTC de cette commande le depasse ; null sinon. Appelee au passage de la commande.
+     */
+    public String alertePlafond(CommandeAchat commande) {
+        BigDecimal plafond = commande.getFournisseur().getPlafondCredit();
+        if (plafond == null) {
+            return null;
+        }
+        BigDecimal encours = detteRepository.resteFournisseur(commande.getFournisseur().getId(), LocalDate.now());
+        BigDecimal total = encours.add(commande.getMontantTtc());
+        if (total.compareTo(plafond) <= 0) {
+            return null;
+        }
+        return "Plafond de crédit de " + commande.getFournisseur().getNom() + " dépassé : "
+                + Montants.ariary(encours) + " déjà dû + " + Montants.ariary(commande.getMontantTtc())
+                + " pour cette commande, pour un plafond de " + Montants.ariary(plafond) + ".";
     }
 
     /** BROUILLON ou COMMANDEE, rien recu -> ANNULEE. */
@@ -196,6 +222,12 @@ public class CommandeAchatService {
         }
 
         commande.setFournisseur(fournisseur);
+        // delai saisi, sinon celui du fournisseur (recopie a la creation ou au changement de fournisseur)
+        if (form.getDelaiPaiementJours() != null) {
+            commande.setDelaiPaiementJours(form.getDelaiPaiementJours());
+        } else if (!memeFournisseur) {
+            commande.setDelaiPaiementJours(fournisseur.getDelaiPaiementJours());
+        }
         commande.setDateCommande(form.getDateCommande());
         commande.setDateLivraisonPrevue(form.getDateLivraisonPrevue());
         commande.setObservations(form.getObservations() == null || form.getObservations().isBlank()

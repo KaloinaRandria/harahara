@@ -28,16 +28,17 @@
                     <th>Contact</th>
                     <th>Adresse</th>
                     <th>NIF / STAT</th>
+                    <th class="text-end">Doit</th>
                     <th>Statut</th>
                     <th class="text-end">Actions</th>
                 </tr>
                 </thead>
                 <tbody>
                 <tr th:if="${page.empty}">
-                    <td colspan="6" class="text-center text-muted py-4">Aucun fournisseur trouvé</td>
+                    <td colspan="7" class="text-center text-muted py-4">Aucun fournisseur trouvé</td>
                 </tr>
                 <tr th:each="f : ${page.content}" th:classappend="${!f.actif} ? 'text-muted'">
-                    <td class="fw-semibold" th:text="${f.nom}">Nom</td>
+                    <td><a class="fw-semibold text-decoration-none" th:href="@{/achats/fournisseurs/{id}(id=${f.id})}" th:text="${f.nom}">Nom</a></td>
                     <td class="small">
                         <div th:text="${f.contact}">contact</div>
                         <div class="text-muted">
@@ -50,6 +51,11 @@
                     <td class="small">
                         <div th:if="${f.nif}">NIF <span th:text="${f.nif}">nif</span></div>
                         <div th:if="${f.stat}" class="text-muted">STAT <span th:text="${f.stat}">stat</span></div>
+                    </td>
+                    <td class="text-end text-nowrap" th:with="reste=${restes.get(f.id)}">
+                        <span th:if="${reste != null}" class="fw-semibold"
+                              th:text="${#numbers.formatDecimal(reste, 1, 'WHITESPACE', 2, 'COMMA')}">0</span>
+                        <span th:if="${reste == null}" class="text-muted">—</span>
                     </td>
                     <td><span th:replace="~{fragments/commun :: badgeStatut(${f.actif})}"></span></td>
                     <td class="text-end text-nowrap">
