@@ -1,6 +1,8 @@
 package mg.working.harahara.dto;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -40,6 +42,11 @@ public class CommandeAchatForm {
 
     @Size(max = 2000, message = "2000 caractères maximum")
     private String observations;
+
+    /** Delai de paiement en jours apres la reception ; vide = celui du fournisseur. */
+    @Min(value = 0, message = "Le délai ne peut pas être négatif")
+    @Max(value = 365, message = "365 jours maximum")
+    private Integer delaiPaiementJours;
 
     @Valid
     @NotEmpty(message = "Ajoutez au moins un article")

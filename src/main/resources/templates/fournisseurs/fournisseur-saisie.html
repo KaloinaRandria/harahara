@@ -63,6 +63,20 @@
                                th:classappend="${#fields.hasErrors('stat')} ? 'is-invalid'">
                         <div class="invalid-feedback" th:errors="*{stat}">Erreur</div>
                     </div>
+                    <div class="col-md-6">
+                        <label for="delaiPaiementJours" class="form-label">Délai de paiement (jours)</label>
+                        <input type="number" th:field="*{delaiPaiementJours}" class="form-control text-end" min="0" max="365" step="1"
+                               th:classappend="${#fields.hasErrors('delaiPaiementJours')} ? 'is-invalid'">
+                        <div class="invalid-feedback" th:errors="*{delaiPaiementJours}">Erreur</div>
+                        <div class="form-text">0 = au comptant. Compté à partir de chaque réception, recopié sur les nouvelles commandes</div>
+                    </div>
+                    <div class="col-md-6">
+                        <label for="plafondCredit" class="form-label">Plafond de crédit (MGA)</label>
+                        <input type="number" th:field="*{plafondCredit}" class="form-control text-end" min="0" step="1"
+                               th:classappend="${#fields.hasErrors('plafondCredit')} ? 'is-invalid'">
+                        <div class="invalid-feedback" th:errors="*{plafondCredit}">Erreur</div>
+                        <div class="form-text">Facultatif : une alerte s'affiche quand une commande le dépasse</div>
+                    </div>
                 </div>
 
                 <div class="d-flex gap-2 mt-4">

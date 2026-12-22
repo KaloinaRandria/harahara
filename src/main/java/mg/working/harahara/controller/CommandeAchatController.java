@@ -1,5 +1,11 @@
 package mg.working.harahara.controller;
 
+import org.springframework.security.access.prepost.PreAuthorize;
+import mg.working.harahara.service.Montants;
+import mg.working.harahara.service.ReferentielService;
+import mg.working.harahara.service.PaiementFournisseurService;
+import mg.working.harahara.entity.SoldeFournisseur;
+import mg.working.harahara.entity.PaiementFournisseur;
 import lombok.RequiredArgsConstructor;
 import mg.working.harahara.dto.CommandeAchatForm;
 import mg.working.harahara.dto.FiltrePeriode;
@@ -13,7 +19,6 @@ import mg.working.harahara.exception.RegleMetierException;
 import mg.working.harahara.service.ArticleService;
 import mg.working.harahara.service.CommandeAchatService;
 import mg.working.harahara.service.FournisseurService;
-import mg.working.harahara.service.ParametreService;
 import mg.working.harahara.service.ReceptionService;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -50,8 +55,9 @@ public class CommandeAchatController {
     private final CommandeAchatService commandeService;
     private final FournisseurService fournisseurService;
     private final ArticleService articleService;
-    private final ParametreService parametreService;
     private final ReceptionService receptionService;
+    private final PaiementFournisseurService paiementService;
+    private final ReferentielService referentielService;
     private final SmartValidator validator;
 
     // ===================== Liste et fiche =====================
@@ -84,7 +90,8 @@ public class CommandeAchatController {
     @GetMapping("/{id}")
     public String fiche(@PathVariable Long id, Model model) {
         CommandeAchat commande = commandeService.trouverAvecDetails(id);
-        BigDecimal tauxTva = parametreService.obtenir().getTauxTva();
+        // taux fige sur la commande (le parametre global a pu changer depuis)
+        BigDecimal tauxTva = commande.getTauxTva();
         model.addAttribute("commande", commande);
         model.addAttribute("modifiable", commandeService.estModifiable(commande));
         model.addAttribute("annulable", commandeService.estAnnulable(commande));
@@ -92,6 +99,14 @@ public class CommandeAchatController {
         model.addAttribute("receptionEnAttente", receptionService.aUneReceptionEnAttente(id));
         model.addAttribute("tauxTva", tauxTva);
         model.addAttribute("montantTva", commande.montantTva(tauxTva));
+        if (commande.getStatut() != StatutCommande.BROUILLON) {
+            SoldeFournisseur solde = paiementService.solde(commande);
+            model.addAttribute("solde", solde);
+            model.addAttribute("plafondPaiement", commande.isPayable() ? paiementService.plafond(commande, solde) : BigDecimal.ZERO);
+            model.addAttribute("paiements", paiementService.lister(id));
+            model.addAttribute("modes", referentielService.modesPaiement());
+            model.addAttribute("aujourdhui", LocalDate.now());
+        }
         return "commandes/bc-fiche";
     }
 
@@ -151,7 +166,52 @@ public class CommandeAchatController {
 
     @PostMapping("/{id}/passer")
     public String passer(@PathVariable Long id, RedirectAttributes redirect) {
-        return changerStatut(id, redirect, () -> commandeService.passer(id), "passée au fournisseur");
+        String vue = changerStatut(id, redirect, () -> commandeService.passer(id), "passée au fournisseur");
+        if (redirect.getFlashAttributes().containsKey("succes")) {
+            // plafond fournisseur : simple alerte, la commande est passee
+            String alerte = commandeService.alertePlafond(commandeService.trouverAvecDetails(id));
+            if (alerte != null) {
+                redirect.addFlashAttribute("avertissement", alerte);
+            }
+        }
+        return vue;
+    }
+
+    // ===================== Paiements fournisseur =====================
+
+    @PostMapping("/{id}/paiements")
+    public String payer(@PathVariable Long id,
+                        @RequestParam(required = false) BigDecimal montant,
+                        @RequestParam(required = false) Short mode,
+                        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
+                        @RequestParam(defaultValue = "") String reference,
+                        Principal principal, RedirectAttributes redirect) {
+        try {
+            PaiementFournisseur p = paiementService.enregistrer(id, date, montant, mode, reference, principal.getName());
+            redirect.addFlashAttribute("succes", "Paiement de " + Montants.ariary(p.getMontant()) + " ("
+                    + p.getMode().getLibelle() + ") enregistré.");
+        } catch (RegleMetierException e) {
+            redirect.addFlashAttribute("erreur", e.getMessage());
+        } catch (ObjectOptimisticLockingFailureException e) {
+            redirect.addFlashAttribute("erreur", "La commande a été modifiée entre-temps. Réessayez.");
+        }
+        return "redirect:/achats/commandes/" + id;
+    }
+
+    @PostMapping("/paiements/{paiementId}/annuler")
+    @PreAuthorize("hasRole('ADMIN')")
+    public String annulerPaiement(@PathVariable Long paiementId, @RequestParam(defaultValue = "") String motif,
+                                  Principal principal, RedirectAttributes redirect) {
+        Long commandeId = paiementService.commandeDe(paiementId);
+        try {
+            paiementService.annuler(paiementId, motif, principal.getName());
+            redirect.addFlashAttribute("succes", "Paiement annulé : le reste à payer a été recalculé.");
+        } catch (RegleMetierException e) {
+            redirect.addFlashAttribute("erreur", e.getMessage());
+        } catch (ObjectOptimisticLockingFailureException e) {
+            redirect.addFlashAttribute("erreur", "La commande a été modifiée entre-temps. Réessayez.");
+        }
+        return "redirect:/achats/commandes/" + commandeId;
     }
 
     @PostMapping("/{id}/annuler")

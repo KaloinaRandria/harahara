@@ -93,6 +93,8 @@
                         <dd class="col-6 mb-1" th:text="${#temporals.format(c.dateCommande, 'dd/MM/yyyy')}">date</dd>
                         <dt class="col-6 fw-normal text-muted">Livraison prévue</dt>
                         <dd class="col-6 mb-1" th:text="${#temporals.format(c.dateLivraisonPrevue, 'dd/MM/yyyy')}">date</dd>
+                        <dt class="col-6 fw-normal text-muted">Délai de paiement</dt>
+                        <dd class="col-6 mb-1" th:text="${c.delaiPaiementJours == 0} ? 'Au comptant' : ${c.delaiPaiementJours} + ' jours après réception'">30 jours</dd>
                         <dt class="col-6 fw-normal text-muted">Monnaie</dt>
                         <dd class="col-6 mb-1">Ariary (MGA)</dd>
                     </dl>
@@ -151,7 +153,7 @@
                         <span th:text="${#numbers.formatDecimal(c.montantTotal, 1, 'WHITESPACE', 2, 'COMMA')}">0,00</span> MGA
                     </td>
                 </tr>
-                <th:block th:if="${tvaApplicable}">
+                <th:block th:if="${tauxTva.signum() > 0}">
                     <tr class="small text-muted">
                         <td colspan="5" class="text-end" th:text="'TVA ' + ${@nombres.qte(tauxTva)} + ' %'">TVA 20 %</td>
                         <td class="text-end text-nowrap">
@@ -169,6 +171,175 @@
             </table>
         </div>
     </div>
+
+    <!-- ===== Reglements au fournisseur (credit fournisseur) ===== -->
+    <th:block th:if="${solde != null}" th:with="s=${solde}">
+        <div class="card border-0 shadow-sm mt-4">
+            <div class="card-body">
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                    <h3 class="h6 mb-0">
+                        Règlements
+                        <span class="badge ms-1" th:classappend="'text-bg-' + ${s.statut.couleur}"
+                              th:text="${s.statut.libelle}">Statut</span>
+                    </h3>
+                    <button th:if="${plafondPaiement.signum() > 0}" type="button" class="btn btn-sm btn-success"
+                            data-bs-toggle="modal" data-bs-target="#modal-paiement-fournisseur" data-sans-loader>
+                        <i class="bi bi-cash-coin"></i> Payer</button>
+                </div>
+
+                <div class="row g-3 text-center mb-3">
+                    <div class="col-6 col-md-3">
+                        <div class="small text-muted" th:text="${tauxTva.signum() > 0} ? 'Dû TTC (reçu)' : 'Dû (reçu)'">Dû</div>
+                        <div class="fw-semibold" th:text="${#numbers.formatDecimal(s.du, 1, 'WHITESPACE', 2, 'COMMA')}">0</div>
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <div class="small text-muted">Réglé</div>
+                        <div class="fw-semibold text-success" th:text="${#numbers.formatDecimal(s.regle, 1, 'WHITESPACE', 2, 'COMMA')}">0</div>
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <div class="small text-muted" th:text="${s.avance.signum() > 0} ? 'Avance' : 'Reste à payer'">Reste à payer</div>
+                        <div class="fs-5 fw-bold"
+                             th:classappend="${s.montantEnRetard.signum() > 0} ? 'text-danger' : (${s.avance.signum() > 0} ? 'text-info-emphasis')"
+                             th:text="${#numbers.formatDecimal(s.avance.signum() > 0 ? s.avance : s.resteAPayer, 1, 'WHITESPACE', 2, 'COMMA')} + ' MGA'">0</div>
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <div class="small text-muted">Prochaine échéance</div>
+                        <div class="fw-semibold" th:classappend="${s.montantEnRetard.signum() > 0} ? 'text-danger'"
+                             th:text="${s.prochaineEcheance != null} ? ${#temporals.format(s.prochaineEcheance, 'dd/MM/yyyy')} : '—'">—</div>
+                        <div th:if="${s.montantEnRetard.signum() > 0}" class="small text-danger"
+                             th:text="${#numbers.formatDecimal(s.montantEnRetard, 1, 'WHITESPACE', 2, 'COMMA')} + ' en retard'">en retard</div>
+                    </div>
+                </div>
+                <div th:if="${s.avance.signum() > 0 and (c.statut.name() == 'ANNULEE' or c.statut.name() == 'CLOTUREE' or c.statut.name() == 'RECUE')}"
+                     class="alert alert-warning small py-2">
+                    <i class="bi bi-exclamation-triangle"></i> Trop-versé de
+                    <strong th:text="${#numbers.formatDecimal(s.avance, 1, 'WHITESPACE', 2, 'COMMA')} + ' MGA'">0</strong> :
+                    avance à récupérer auprès du fournisseur.
+                </div>
+
+                <div class="table-responsive" th:unless="${paiements.empty}">
+                    <table class="table table-sm align-middle mb-0">
+                        <thead class="table-light">
+                        <tr><th>Date</th><th>Mode</th><th>Référence</th><th>Saisi par</th><th class="text-end">Montant</th><th></th></tr>
+                        </thead>
+                        <tbody>
+                        <tr th:each="p : ${paiements}" th:classappend="${p.annule} ? 'text-muted text-decoration-line-through'">
+                            <td th:text="${#temporals.format(p.datePaiement, 'dd/MM/yyyy')}">date</td>
+                            <td><i class="bi" th:classappend="${p.mode.icone}"></i> <span th:text="${p.mode.libelle}">Mode</span></td>
+                            <td class="small text-break" th:text="${p.reference}">ref</td>
+                            <td class="small" th:text="${p.saisiPar.nomComplet}">Nom</td>
+                            <td class="text-end fw-semibold" th:text="${#numbers.formatDecimal(p.montant, 1, 'WHITESPACE', 2, 'COMMA')}">0</td>
+                            <td class="text-end text-nowrap">
+                                <span th:if="${p.annule}" class="badge text-bg-secondary"
+                                      th:title="${p.motifAnnulation} + ' (' + ${p.annulePar.nomComplet} + ')'">Annulé</span>
+                                <button th:unless="${p.annule}" sec:authorize="hasRole('ADMIN')" type="button"
+                                        class="btn btn-sm btn-outline-danger" title="Annuler ce paiement" data-sans-loader
+                                        data-bs-toggle="modal" data-bs-target="#modal-annulation-paiement-fournisseur"
+                                        th:attr="data-action=@{/achats/commandes/paiements/{pid}/annuler(pid=${p.id})}">
+                                    <i class="bi bi-x-lg"></i></button>
+                            </td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </div>
+                <p th:if="${paiements.empty}" class="text-muted small mb-0">Aucun paiement enregistré</p>
+            </div>
+        </div>
+
+        <!-- Fenetre : payer le fournisseur -->
+        <div class="modal fade" id="modal-paiement-fournisseur" tabindex="-1" aria-labelledby="titre-paiement" aria-hidden="true"
+             th:if="${plafondPaiement.signum() > 0}">
+            <div class="modal-dialog modal-dialog-centered">
+                <form class="modal-content border-0 shadow" th:action="@{/achats/commandes/{id}/paiements(id=${c.id})}" method="post">
+                    <div class="modal-header border-0 pb-0">
+                        <h5 class="modal-title" id="titre-paiement"><i class="bi bi-cash-coin text-success"></i> Payer le fournisseur</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fermer"></button>
+                    </div>
+                    <div class="modal-body">
+                        <p class="small text-muted mb-1">Reste à payer sur le reçu :
+                            <strong th:text="${#numbers.formatDecimal(s.resteAPayer, 1, 'WHITESPACE', 2, 'COMMA')} + ' MGA'">0</strong></p>
+                        <p class="small text-muted" th:if="${c.statut.estEnAttente()}">Acompte possible jusqu'à
+                            <strong th:text="${#numbers.formatDecimal(plafondPaiement, 1, 'WHITESPACE', 2, 'COMMA')} + ' MGA'">0</strong>
+                            (total de la commande moins le déjà réglé)</p>
+                        <div class="row g-3">
+                            <div class="col-6">
+                                <label for="montant" class="form-label">Montant (MGA) <span class="text-danger">*</span></label>
+                                <input type="number" id="montant" name="montant" class="form-control text-end" min="1" step="1"
+                                       th:max="${plafondPaiement}"
+                                       th:value="${(s.resteAPayer.signum() > 0 ? s.resteAPayer : plafondPaiement).setScale(0, T(java.math.RoundingMode).HALF_UP)}" required>
+                            </div>
+                            <div class="col-6">
+                                <label for="date" class="form-label">Date <span class="text-danger">*</span></label>
+                                <input type="date" id="date" name="date" class="form-control" th:value="${aujourdhui}"
+                                       th:min="${c.dateCommande}" th:max="${aujourdhui}" required>
+                            </div>
+                            <div class="col-6">
+                                <label for="mode" class="form-label">Mode <span class="text-danger">*</span></label>
+                                <select id="mode" name="mode" class="form-select" required>
+                                    <option th:each="m : ${modes}" th:value="${m.id}" th:text="${m.libelle}"
+                                            th:data-reference-obligatoire="${m.referenceObligatoire}">Mode</option>
+                                </select>
+                            </div>
+                            <div class="col-6">
+                                <label for="reference" class="form-label">Référence <span class="text-danger" data-reference-requise>*</span></label>
+                                <input type="text" id="reference" name="reference" class="form-control" maxlength="100"
+                                       placeholder="N° de transaction ou de facture">
+                            </div>
+                        </div>
+                        <div class="form-text">Référence obligatoire selon le mode (mobile money, chèque, virement) : elle sert au rapprochement</div>
+                    </div>
+                    <div class="modal-footer border-0 pt-0">
+                        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Annuler</button>
+                        <button type="submit" class="btn btn-success">Enregistrer</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <!-- Fenetre : annuler un paiement fournisseur (ADMIN) -->
+        <div class="modal fade" id="modal-annulation-paiement-fournisseur" tabindex="-1" aria-labelledby="titre-annulation" aria-hidden="true"
+             sec:authorize="hasRole('ADMIN')">
+            <div class="modal-dialog modal-dialog-centered">
+                <form class="modal-content border-0 shadow" method="post" th:action="@{/achats/commandes}">
+                    <div class="modal-header border-0 pb-0">
+                        <h5 class="modal-title" id="titre-annulation"><i class="bi bi-x-octagon text-danger"></i> Annuler le paiement</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fermer"></button>
+                    </div>
+                    <div class="modal-body">
+                        <p class="text-body-secondary small">Le paiement restera visible (barré) et le reste à payer sera recalculé.</p>
+                        <label for="motif-annulation" class="form-label">Motif <span class="text-danger">*</span></label>
+                        <input type="text" id="motif-annulation" name="motif" class="form-control" maxlength="255" required
+                               placeholder="ex. Chèque rejeté, erreur de montant">
+                    </div>
+                    <div class="modal-footer border-0 pt-0">
+                        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Fermer</button>
+                        <button type="submit" class="btn btn-danger">Annuler le paiement</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+        <script>
+            (() => {
+                // la fenetre d'annulation recoit l'adresse du paiement clique
+                document.getElementById('modal-annulation-paiement-fournisseur')?.addEventListener('show.bs.modal', (e) => {
+                    e.target.querySelector('form').action = e.relatedTarget.dataset.action;
+                });
+                // reference obligatoire selon le mode choisi (drapeau du referentiel)
+                const fenetre = document.getElementById('modal-paiement-fournisseur');
+                if (!fenetre) return;
+                const mode = fenetre.querySelector('[name=mode]');
+                const reference = fenetre.querySelector('[name=reference]');
+                const marque = fenetre.querySelector('[data-reference-requise]');
+                const maj = () => {
+                    const requise = mode.selectedOptions[0]?.dataset.referenceObligatoire === 'true';
+                    reference.required = requise;
+                    marque.classList.toggle('d-none', !requise);
+                };
+                mode.addEventListener('change', maj);
+                maj();
+            })();
+        </script>
+    </th:block>
 
     <!-- ===== Receptions de la commande ===== -->
     <th:block th:unless="${c.statut.name() == 'BROUILLON' or (c.statut.name() == 'ANNULEE' and receptions.empty)}">

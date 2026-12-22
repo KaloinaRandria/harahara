@@ -51,6 +51,8 @@ public class FournisseurService {
         fournisseur.setAdresse(vide(saisie.getAdresse()));
         fournisseur.setNif(vide(saisie.getNif()));
         fournisseur.setStat(vide(saisie.getStat()));
+        fournisseur.setDelaiPaiementJours(saisie.getDelaiPaiementJours());
+        fournisseur.setPlafondCredit(saisie.getPlafondCredit());
         return fournisseurRepository.save(fournisseur);
     }
 

@@ -47,7 +47,8 @@ public class ReferentielSystemeService {
             new Table("type_inventaire", "Types d'inventaire", true),
             new Table("type_client", "Types de client", false),
             new Table("statut_vente", "Statuts des ventes", false),
-            new Table("statut_paiement", "Statuts de paiement des factures", false));
+            new Table("statut_paiement", "Statuts de paiement des factures", false),
+            new Table("statut_reglement", "Statuts de règlement des commandes d'achat", false));
 
     /** Couleurs Bootstrap proposees pour les badges. */
     public static final List<String> COULEURS = List.of(
